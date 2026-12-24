@@ -443,10 +443,22 @@ function global:welcome {
         if ($layout -eq 'stack') { $art | ForEach-Object { [Console]::WriteLine("  $ESC[34m$_$ESC[0m") }; Write-Host '' }
         $info | ForEach-Object { [Console]::WriteLine('  ' + (InfoLine $_)) }
     }
-    $tips = @("'myterm' opens the menu (or press alt+m).", "'theme' changes all the colors.", "'art' swaps this ascii art.",
+    $tips = @("press the down key to pick a file or folder.", "type a folder's name to go in, no cd needed.", "'fcd' finds a folder and goes there.",
+        "'myterm' opens the menu (or press alt+m).", "'theme' changes all the colors.", "'art' swaps this ascii art.",
         "'cd proj' jumps to a folder you visited before.", "'files' browses files with a preview.", "'tools' installs handy tools.",
         "'welcome off' hides this screen on startup.", 'ctrl+r searches your command history.', "'search word' finds text inside files.")
     Write-Host ''
+    $quotes = @((Join-Path $env:MYTERM_HOME 'config\quotes.txt'), (Join-Path $env:MYTERM_STATE 'quotes') | Where-Object { Test-Path $_ } |
+        ForEach-Object { Get-Content $_ -Encoding UTF8 } | Where-Object { $_.Trim() -and $_ -notmatch '^\s*#' })
+    if ($quotes) {
+        # wrap long quotes on small windows
+        $line = ''; $wrap = [Math]::Max(20, $W - 6)
+        foreach ($word in (($quotes | Get-Random) -split ' ')) {
+            if ($line -and ($line.Length + $word.Length + 1) -gt $wrap) { [Console]::WriteLine("  $ESC[90m>$ESC[0m $ESC[1m$line$ESC[0m"); $line = $word }
+            else { $line = "$line $word".Trim() }
+        }
+        [Console]::WriteLine("  $ESC[90m>$ESC[0m $ESC[1m$line$ESC[0m")
+    }
     if (-not (ModernTerm) -and $env:OS -eq 'Windows_NT') { Write-Host "  > old console window: no art here. open 'Windows Terminal' for the full look." -ForegroundColor DarkGray }
     elseif ((Level) -ne 'advanced') { Write-Host "  > tip: $($tips | Get-Random)" -ForegroundColor DarkGray }
     # weekly update hint: git fetch runs hidden in the background, the next dashboard shows the result
@@ -471,7 +483,29 @@ function global:art {
         $lines = @(); while (($l = Read-Host) -ne 'END') { $lines += $l }
         WriteUtf8 (Join-Path $mine "$($args[1]).txt") ($lines -join "`n"); Ok "saved '$($args[1])'"; return
     }
-    $files = @(Get-ChildItem $mine, (Join-Path $env:MYTERM_HOME 'assets\ascii') -Filter *.txt -ErrorAction SilentlyContinue | ForEach-Object FullName)
+    # built-in art is part of myterm (updates bring it back), so "deleting" one puts it on a hide list
+    $hideFile = Join-Path $env:MYTERM_STATE 'ascii-hidden'
+    if ($args[0] -eq 'restore') { Remove-Item $hideFile -ErrorAction SilentlyContinue; Ok 'all the built-in art is back.'; return }
+    $hidden = @(Get-Content $hideFile -Encoding UTF8 -ErrorAction SilentlyContinue)
+    $files = @(Get-ChildItem $mine -Filter *.txt -ErrorAction SilentlyContinue | ForEach-Object FullName) +
+        @(Get-ChildItem (Join-Path $env:MYTERM_HOME 'assets\ascii') -Filter *.txt | Where-Object { $_.BaseName -notin $hidden } | ForEach-Object FullName)
+    if ($args[0] -in '-rm', '--remove', 'rm', 'delete') {
+        $names = @($args | Select-Object -Skip 1)
+        if ($names) {
+            $del = @(foreach ($n in $names) { $hit = $files | Where-Object { [IO.Path]::GetFileNameWithoutExtension($_) -eq $n } | Select-Object -First 1; if ($hit) { $hit } else { Warn "no art called '$n'" } })
+        } else {
+            $show = if (Has bat) { 'bat -pp --color=always {}' } else { 'type {}' }
+            $del = @($files | Pick --multi --prompt='delete art > ' --header='tab marks several, enter deletes' --delimiter='\\' --with-nth=-1 "--preview=$show" "--preview-window=$(PreviewPos)")
+        }
+        if (-not $del) { return }
+        if (-not (Ask "delete $($del.Count) art ($(($del | ForEach-Object { [IO.Path]::GetFileNameWithoutExtension($_) }) -join ', '))?" 'n' -Risky)) { return }
+        foreach ($f in $del) {
+            $n = [IO.Path]::GetFileNameWithoutExtension($f)
+            if ($f.StartsWith($mine)) { Remove-Item -LiteralPath $f; Ok "deleted $n" }
+            else { $hidden += $n; WriteUtf8 $hideFile (($hidden -join "`n") + "`n"); Ok "removed $n from the list ('art restore' brings back built-in art)" }
+        }
+        return
+    }
     $cat = if (Has bat) { 'bat -pp --color=always {}' } else { 'type {}' }
     $sel = $files | Pick --prompt='art > ' --delimiter='\\' --with-nth=-1 "--preview=$cat" "--preview-window=$(PreviewPos)"
     if ($sel) { Copy-Item $sel (Join-Path $env:MYTERM_STATE 'art.txt') -Force; Ok "art set to $([IO.Path]::GetFileNameWithoutExtension($sel))"; welcome }
@@ -1055,6 +1089,42 @@ function global:cheat($cmd) { (Invoke-WebRequest "https://cheat.sh/$cmd" -UseBas
 function global:pwshrc { & $env:EDITOR $PROFILE }
 function global:reload! { . $PROFILE }
 function global:ft { search @args }
+function global:ly { la @args }
+function global:lta { if (Has eza) { eza --icons=auto --tree -a --level=3 @args } else { Get-ChildItem -Force -Recurse -Depth 2 @args } }
+function global:f($text) { Get-ChildItem -Recurse -Force -Name -ErrorAction SilentlyContinue | Where-Object { $_ -like "*$text*" } }
+function global:preview { files @args }
+# find a folder anywhere below this one and go there
+function global:fcd {
+    $list = if (Has fd) { fd --type d } else { Get-ChildItem -Recurse -Directory -Name -ErrorAction SilentlyContinue | Where-Object { $_ -notmatch '(^|\\)(node_modules|\.git)(\\|$)' } }
+    $d = $list | Pick --prompt='go to > '
+    if ($d) { Set-Location -LiteralPath $d }
+}
+# pick files, then open them in your editor
+function global:fvim {
+    $show = if (Has bat) { 'bat --color=always --style=numbers {}' } else { 'type {}' }
+    $list = if (Has fd) { fd --type f } else { Get-ChildItem -Recurse -File -Name -ErrorAction SilentlyContinue }
+    $f = @($list | Pick --multi --prompt='edit > ' "--preview=$show" "--preview-window=$(PreviewPos)")
+    if ($f) { v @f }
+}
+function global:fnvim { fvim }
+function global:n { v @args }
+# copy / move, then follow the file to its new folder
+function global:cpg($from, $to) { Copy-Item $from $to -Recurse; if ($? -and (Test-Path $to -PathType Container)) { Set-Location $to } }
+function global:mvg($from, $to) { Move-Item $from $to; if ($? -and (Test-Path $to -PathType Container)) { Set-Location $to } }
+function global:mkdirg($d) { mkcd $d }
+function global:bring { if (-not $args) { 'usage: bring <file or folder> - copy it into this folder'; return }; Copy-Item $args . -Recurse -Force }
+function global:xport { if (-not $args) { 'usage: xport <file or folder> - copy it to Downloads'; return }; Copy-Item $args (Join-Path $HOME 'Downloads') -Recurse -Force; if ($?) { Ok 'copied to Downloads' } }
+function global:cp2clip { copyfile @args }
+function global:psu { Get-Process | Sort-Object WorkingSet64 -Descending }
+function global:psg($name) { Get-Process | Where-Object { $_.ProcessName -like "*$name*" } }
+function global:kill9 { Stop-Process -Id $args -Force }
+function global:ports { Get-NetTCPConnection -State Listen | Sort-Object LocalPort | Select-Object LocalAddress, LocalPort, @{ n = 'Program'; e = { (Get-Process -Id $_.OwningProcess -ErrorAction SilentlyContinue).ProcessName } } }
+function global:largefile {
+    Get-ChildItem -Force | ForEach-Object {
+        $s = if ($_.PSIsContainer) { (Get-ChildItem -LiteralPath $_.FullName -Recurse -Force -File -ErrorAction SilentlyContinue | Measure-Object Length -Sum).Sum } else { $_.Length }
+        [pscustomobject]@{ MB = [Math]::Round($s / 1MB, 1); Name = $_.Name }
+    } | Sort-Object MB -Descending | Select-Object -First 20
+}
 # these pick eza/bat/nvim when you run them, not at startup, so a new tab opens faster
 function global:ls { if (Has eza) { eza --icons=auto --group-directories-first @args } else { Get-ChildItem @args } }
 function global:la { if (Has eza) { eza --icons=auto -la --group-directories-first --git @args } else { Get-ChildItem -Force @args } }
@@ -1079,6 +1149,7 @@ function global:myterm {
         'style    font - install a nerd font' = { font }
         'style    prompt - arrow, frame, pill shape' = { style }
         'style    ascii art on the dashboard' = { art }
+        'style    delete ascii art' = { art -rm }
         'style    your name on the dashboard' = { $n = Read-Host 'your name'; if ($n) { myname $n } }
         'style    dashboard on startup: off' = { welcome off }
         'style    dashboard on startup: on' = { welcome on }
@@ -1115,7 +1186,7 @@ function global:myterm {
         { $_ -in 'help', '-h', '--help' } {
             Write-Host "`n  myterm on windows - the menu: type 'myterm' or press alt+m`n"
             $menu.Keys | ForEach-Object { "  $_" }
-            "`n  shortcuts: q c h .. ... mkcd touch which  ls la lt cat  g ga gc gp gl gs gd  v py"
+            "`n  shortcuts: q c h .. ... mkcd fcd fvim cpg mvg bring xport touch which  ls la lt cat  g ga gc gp gl gs gd  v py"
             "  full guide: $env:MYTERM_HOME\docs\COMMANDS.md`n"
         }
         'icons' {
@@ -1223,13 +1294,72 @@ if (Get-Module PSReadLine) {
     Set-PSReadLineOption -EditMode Windows -BellStyle None -HistoryNoDuplicates
     try { Set-PSReadLineOption -PredictionSource History -Colors @{ InlinePrediction = "$ESC[90m"; Command = "$ESC[34m"; Parameter = "$ESC[37m"; String = "$ESC[32m" } } catch {}
     Set-PSReadLineKeyHandler -Key Tab -Function MenuComplete
-    Set-PSReadLineKeyHandler -Key UpArrow -Function HistorySearchBackward
-    Set-PSReadLineKeyHandler -Key DownArrow -Function HistorySearchForward
+    Set-PSReadLineKeyHandler -Key Shift+Tab -Function TabCompletePrevious
+    try { Set-PSReadLineKeyHandler -Key Ctrl+Spacebar -Function AcceptSuggestion } catch {}   # psreadline 2.2+
+    # powershell needs 1-2 seconds to list '.\' because it searches every command too. for plain
+    # paths we list the folder ourselves (folders first), and leave everything else to powershell.
+    if (-not $global:MytermTab) { $global:MytermTab = $function:TabExpansion2 }
+    function global:TabExpansion2 {
+        param([Parameter(Position = 0)]$inputScript, [Parameter(Position = 1)]$cursorColumn, [Parameter(Position = 2)]$options, $ast, $tokens, $positionOfCursor)
+        if ($inputScript -is [string] -and $cursorColumn -eq $inputScript.Length -and
+            $inputScript -match '^(?<cmd>cd\s+)?(?<dir>(?:[^\s''"|;&$()`{}<>@,*?\[\]]*[\\/])?)(?<leaf>[^\s''"|;&$()`{}<>@,*?\[\]\\/]*)$' -and ($Matches.cmd -or $Matches.dir -like '.\*')) {
+            $m = $Matches; $isCd = [bool]$m.cmd
+            $items = @(Get-ChildItem -Path "$(if ($m.dir) { $m.dir } else { '.\' })$($m.leaf)*" -Directory:$isCd -ErrorAction SilentlyContinue | Sort-Object { -not $_.PSIsContainer }, Name)
+            if ($items) {
+                $list = [Collections.ObjectModel.Collection[Management.Automation.CompletionResult]]::new()
+                foreach ($i in $items) {
+                    $t = "$(if ($m.dir) { $m.dir } else { '.\' })$($i.Name)"
+                    if ($t -match '[\s''&;,(){}$`@#]') { $t = "'" + $t.Replace("'", "''") + "'"; if (-not $isCd) { $t = "& $t" } }
+                    $kind = if ($i.PSIsContainer) { 'ProviderContainer' } else { 'ProviderItem' }
+                    $list.Add([Management.Automation.CompletionResult]::new($t, $i.Name, $kind, $i.FullName))
+                }
+                $at = ([string]$m.cmd).Length
+                return [Management.Automation.CommandCompletion]::new($list, -1, $at, $inputScript.Length - $at)
+            }
+        }
+        & $global:MytermTab @PSBoundParameters
+    }
+
+    # up: older commands. down: if you went up, come back down. otherwise open a list of
+    # the files and folders here. arrows move, enter picks, enter again opens the folder.
+    $global:MytermHist = $null
+    Set-PSReadLineKeyHandler -Key UpArrow -BriefDescription 'older command' -ScriptBlock {
+        $l = $null; $c = 0
+        [Microsoft.PowerShell.PSConsoleReadLine]::GetBufferState([ref]$l, [ref]$c)
+        if ($l.Contains("`n")) { [Microsoft.PowerShell.PSConsoleReadLine]::PreviousLine(); return }
+        if ($null -eq $global:MytermHist -or $global:MytermHist.Now -cne $l) { $global:MytermHist = @{ Typed = $l; Now = $l } }
+        [Microsoft.PowerShell.PSConsoleReadLine]::HistorySearchBackward()
+        [Microsoft.PowerShell.PSConsoleReadLine]::GetBufferState([ref]$l, [ref]$c)
+        $global:MytermHist.Now = $l
+    }
+    Set-PSReadLineKeyHandler -Key DownArrow -BriefDescription 'newer command, or pick a file/folder' -ScriptBlock {
+        $l = $null; $c = 0
+        [Microsoft.PowerShell.PSConsoleReadLine]::GetBufferState([ref]$l, [ref]$c)
+        if ($l.Contains("`n")) { [Microsoft.PowerShell.PSConsoleReadLine]::NextLine(); return }
+        $h = $global:MytermHist
+        if ($null -ne $h -and $h.Now -ceq $l -and $h.Now -cne $h.Typed) {
+            [Microsoft.PowerShell.PSConsoleReadLine]::HistorySearchForward()
+            [Microsoft.PowerShell.PSConsoleReadLine]::GetBufferState([ref]$l, [ref]$c)
+            $h.Now = $l
+            return
+        }
+        $global:MytermHist = $null
+        if (-not $l.Trim()) { [Microsoft.PowerShell.PSConsoleReadLine]::Insert('.\') }
+        [Microsoft.PowerShell.PSConsoleReadLine]::MenuComplete()
+    }
     Set-PSReadLineKeyHandler -Chord 'Alt+m' -ScriptBlock { [Microsoft.PowerShell.PSConsoleReadLine]::RevertLine(); [Microsoft.PowerShell.PSConsoleReadLine]::Insert('myterm'); [Microsoft.PowerShell.PSConsoleReadLine]::AcceptLine() }
 }
 
-$zInit = CachedInit zoxide 'init', 'powershell', '--cmd', 'cd'
-if ($zInit) { . $zInit }
+# type a folder's name (or path) and press enter to go in, no cd needed.
+# powershell asks us here only when it finds no command with that name.
+$ExecutionContext.InvokeCommand.CommandNotFoundAction = {
+    param($name, $e)
+    if ($e.CommandOrigin -ne 'Runspace') { return }
+    if (Test-Path -LiteralPath $name -PathType Container) {
+        $e.CommandScriptBlock = { Set-Location -LiteralPath $name }.GetNewClosure()
+        $e.StopSearch = $true
+    }
+}
 
 if (-not (Test-Path (Join-Path $env:MYTERM_STATE 'icons')) -and (Fancy) -and -not [Console]::IsInputRedirected) { [void](IconCheck) }
 $userToml = Join-Path $env:MYTERM_STATE 'starship.user.toml'
@@ -1237,5 +1367,18 @@ $env:STARSHIP_CONFIG = if (Test-Path $userToml) { $userToml } elseif (-not (Fanc
 if (-not (Test-Path $PromptOut)) { PromptBuild }
 $sInit = CachedInit starship 'init', 'powershell', '--print-full-init'
 if ($sInit) { . $sInit }
+# zoxide has to load after starship: both change the prompt, and zoxide remembers folders from there
+$zInit = CachedInit zoxide 'init', 'powershell', '--cmd', 'cd'
+if ($zInit) { . $zInit }
+
+# show the files when you enter a folder (skipped for huge folders so it stays fast)
+$global:MytermLastDir = $PWD.Path
+function global:Invoke-Starship-PreCommand {
+    if ($PWD.Path -eq $global:MytermLastDir) { return }
+    $global:MytermLastDir = $PWD.Path
+    if ($env:MYTERM_NO_AUTOLS -or $PWD.Provider.Name -ne 'FileSystem') { return }
+    $n = 0; foreach ($x in [IO.Directory]::EnumerateFileSystemEntries($PWD.ProviderPath)) { if (++$n -gt 200) { return } }
+    if ($n) { ls | Out-Host }
+}
 
 welcome --startup

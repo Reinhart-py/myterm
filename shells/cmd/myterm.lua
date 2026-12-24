@@ -57,3 +57,46 @@ end
 -- clink niceties: grey suggestions from history, fzf-style tab menu
 settings.set("autosuggest.enable", true)
 settings.set("autosuggest.strategy", "match_prev_cmd history completion")
+
+-- type a folder's name and press enter to go in, no cd needed (real commands and aliases win)
+if clink.onfilterinput then
+  clink.onfilterinput(function(line)
+    local name = line:gsub("^%s+", ""):gsub("%s+$", "")
+    local bare = name:gsub('"', "")
+    if bare == "" or bare:match("^%a:$") or not os.isdir(bare) then return end
+    if os.getalias(bare) then return end
+    if clink.recognizecommand then
+      local class = clink.recognizecommand(name, bare, name ~= bare)
+      if class == "c" or class == "d" or class == "x" then return end
+    end
+    return 'cd /d "' .. bare .. '"'
+  end)
+end
+
+settings.set("exec.files", true)          -- list normal files too, not only programs and folders
+settings.set("match.sort_dirs", "before") -- folders first
+
+-- up: older commands. down: if you went up, come back down. otherwise open a list of the
+-- files and folders here. arrows move, enter picks, enter again opens the folder.
+if rl.setbinding and rl.invokecommand then
+  local went_up = nil   -- what the line looked like after the last up/down through history
+  function myterm_up(rl_buffer)
+    if went_up ~= rl_buffer:getbuffer() then went_up = nil end
+    rl.invokecommand("previous-history")
+    went_up = rl_buffer:getbuffer()
+  end
+  function myterm_down(rl_buffer)
+    if went_up and went_up ~= "" and went_up == rl_buffer:getbuffer() then
+      rl.invokecommand("next-history")
+      went_up = rl_buffer:getbuffer()
+      return
+    end
+    went_up = nil
+    if rl_buffer:getbuffer():match("^%s*$") then rl_buffer:insert(".\\") end
+    rl.invokecommand("clink-select-complete")
+  end
+  for _, k in ipairs({ "emacs" }) do
+    rl.setbinding([["\e[A"]], [["luafunc:myterm_up"]], k)
+    rl.setbinding([["\e[B"]], [["luafunc:myterm_down"]], k)
+  end
+end

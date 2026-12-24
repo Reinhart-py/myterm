@@ -158,19 +158,16 @@ esac
 # --------------------------------------------------------------------------
 # a quote and a tip, wrapped to the screen
 # --------------------------------------------------------------------------
-quotes=(
-  "Talk is cheap. Show me the code."
-  "Code never lies, comments sometimes do."
-  "Simplicity is the soul of efficiency."
-  "It works on my machine."
-  "There is no place like 127.0.0.1"
-  "Deleted code is debugged code."
-  "First, solve the problem. Then, write the code."
-  "To understand recursion, you must first understand recursion."
-  "The best error message is the one that never shows up."
-  "Make it work, make it right, make it fast."
-)
+# config/quotes.txt plus your own ones in ~/.config/myterm/quotes
+quotes=()
+while IFS= read -r l || [ -n "$l" ]; do
+  l="${l%$'\r'}"
+  case "$l" in ''|'#'*) ;; *) quotes+=("$l") ;; esac
+done < <(cat "$MYTERM_HOME/config/quotes.txt" "$MYTERM_STATE/quotes" 2>/dev/null)
 tips=(
+  "press the down key to pick a file or folder."
+  "type a folder's name to go in. no cd needed."
+  "'fcd' finds a folder and goes there."
   "ctrl+r searches everything you've typed before."
   "'cd' remembers folders. type 'cd proj' to jump to ~/code/project."
   "alt+. pastes the last word of your previous command."
@@ -185,12 +182,12 @@ tips=(
   "'myterm help' lists every command."
   "'welcome off' hides this screen on startup."
 )
-q=${quotes[$((RANDOM % ${#quotes[@]}))]}
+q=""; [ ${#quotes[@]} -gt 0 ] && q=${quotes[$((RANDOM % ${#quotes[@]}))]}
 t=${tips[$((RANDOM % ${#tips[@]}))]}
 wrap=$((W - 6)); [ "$wrap" -lt 20 ] && wrap=20
 
 printf '\n'
-printf '%s\n' "$q" | fold -s -w "$wrap" | sed "s/^/  ${c_dim}>${c_0} ${c_b}/;s/\$/${c_0}/"
+[ -n "$q" ] && printf '%s\n' "$q" | fold -s -w "$wrap" | sed "s/^/  ${c_dim}>${c_0} ${c_b}/;s/\$/${c_0}/"
 [ "$MYTERM_LEVEL" = advanced ] || printf '%s\n' "tip: $t" | fold -s -w "$wrap" | sed "s/^/  ${c_dim}>${c_0} /"
 
 # --------------------------------------------------------------------------

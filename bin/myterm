@@ -9,6 +9,7 @@
 #?   myterm version     show which version you're on
 #?   myterm keys        list the keyboard shortcuts
 #?   myterm level       beginner, pro or advanced (how much it explains and asks)
+#?   myterm live off    zsh: turn off the list under what you type (on brings it back)
 #?   myterm uninstall   remove everything and put your old files back
 #?
 #? every command also has its own help:  <command> --help
@@ -22,7 +23,7 @@ learn|easy guides: terminal, git, npm, python, docker, ssh, hosting...|start|all
 run|see and run what this project can do (npm, python, make...)|start|all
 tools|install from 100+ handy tools, whenever you want|start|all
 welcome|welcome dashboard. "welcome off" hides it on startup|look|all
-art|pick the ascii art on the dashboard|look|all
+art|pick the ascii art on the dashboard. "art -rm" deletes|look|all
 theme|pick a color theme (360+), live preview|look|all
 font|change the font (nerd fonts)|look|all
 style|change the prompt look from one menu|look|all
@@ -65,6 +66,10 @@ myterm|help, update, doctor, uninstall|system|all
 SHORTCUTS='
 mkcd <dir>|make a folder and go into it
 cpg / mvg|copy/move, then go to the destination folder
+fcd|find a folder below this one and go there
+fvim|find files and open them in your editor
+bring / xport|copy something here / to your Downloads
+largefile|the 20 biggest things in this folder
 cd <name>|smart cd (zoxide). remembers where you have been
 .. / ... / ....|go up 1, 2, 3 folders
 ls / la / lt|list files (eza with icons), long list, tree
@@ -199,6 +204,9 @@ keys() {
 
   ${c_b}anywhere${c_0}
   alt+m         open the myterm menu
+  down          list the files and folders here. arrows move, enter picks
+  up            older commands
+  folder name   type it and press enter to go in, no cd needed
   ctrl+r        search your command history
   ctrl+t        pick a file and paste its path
   alt+c         pick a folder and go there
@@ -257,6 +265,12 @@ case "${1:-}" in
     if [ -t 0 ] && [ -t 1 ] && has fzf; then menu; else show_help; fi ;;
   help|-h|--help) show_help ;;
   keys) keys ;;
+  live)
+    case "${2:-}" in
+      off) touch "$MYTERM_STATE/no-live-list"; ok "live list is off. open a new tab. the down key still opens the list." ;;
+      on)  rm -f "$MYTERM_STATE/no-live-list"; ok "live list is on. open a new tab." ;;
+      *) if [ -f "$MYTERM_STATE/no-live-list" ]; then say "live list: off. turn it on with: myterm live on"; else say "live list: on. turn it off with: myterm live off"; fi ;;
+    esac ;;
   icons)
     f="$MYTERM_STATE/icons"
     case "${2:-}" in

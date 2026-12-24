@@ -1,0 +1,18 @@
+# quotes for the dashboard, one per line.
+# add your own in ~/.config/myterm/quotes (same format), updates never touch that file.
+Talk is cheap. Show me the code.
+Code never lies, comments sometimes do.
+Simplicity is the soul of efficiency.
+Linux is only free if your time has no value.
+Power comes not from knowledge kept but from knowledge shared.
+Stay hungry, stay foolish.
+It works on my machine.
+There is no place like 127.0.0.1
+Deleted code is debugged code.
+Experience is the name everyone gives to their mistakes.
+Java is to JavaScript what car is to Carpet.
+First, solve the problem. Then, write the code.
+In order to understand recursion, one must first understand recursion.
+The best error message is the one that never shows up.
+I have not failed. I've just found 10,000 ways that won't work.
+Make it work, make it right, make it fast.

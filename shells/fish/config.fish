@@ -12,7 +12,7 @@ set -gx MYTERM_HOME (set -q MYTERM_HOME; and echo $MYTERM_HOME; or echo $HOME/.m
 set -q XDG_CONFIG_HOME; and set -gx MYTERM_STATE $XDG_CONFIG_HOME/myterm; or set -gx MYTERM_STATE $HOME/.config/myterm
 set -gx MYTERM_SHELL "fish $FISH_VERSION"
 
-fish_add_path -g $MYTERM_HOME/bin $HOME/.local/bin $HOME/bin $HOME/.cargo/bin $HOME/go/bin
+fish_add_path -g $MYTERM_HOME/bin $HOME/.local/bin $HOME/bin $HOME/.cargo/bin $HOME/go/bin $HOME/.npm-global/bin $HOME/.local/share/nvim/mason/bin
 
 if not set -q EDITOR
     for e in nvim micro nano vi
@@ -44,6 +44,33 @@ set -g fish_color_quote green
 
 # esc twice: put "sudo " in front of what you typed
 bind \e\e 'fish_commandline_prepend sudo'
+
+# down: if you went up through old commands, come back. otherwise open a list of the files and
+# folders here (or what fits what you typed). arrows move, enter picks. a folder's name goes in, no cd needed.
+function _myterm_down
+    if commandline --paging-mode; or commandline --search-mode; or test (commandline | count) -gt 1
+        down-or-search
+        return
+    end
+    string length -q -- (string trim -- (commandline)); or commandline -r ./
+    commandline -f complete complete
+end
+bind \e\[B _myterm_down
+bind \eOB _myterm_down
+
+# type a folder's name to go in, no cd needed. fish only does that when the name ends with a /,
+# so enter adds it for you (real commands win)
+function _myterm_enter
+    if not commandline --paging-mode
+        set -l t (commandline -o)
+        if test (count $t) -eq 1; and test -d "$t[1]"; and not string match -q '*/' -- $t[1]; and not type -q -- $t[1]
+            commandline -a /
+        end
+    end
+    commandline -f execute
+end
+bind \r _myterm_enter
+string match -q '3.*' -- $FISH_VERSION; or bind enter _myterm_enter
 
 # alt+m opens the myterm menu
 bind \em 'myterm menu </dev/tty; commandline -f repaint'

@@ -31,9 +31,12 @@ If you're a pro: every menu item is a normal command with flags, nothing is hidd
 - **`run`** shows what you can do in any project folder (npm scripts, python, make...) and runs it
 - **Your level**: beginner, pro or advanced. Beginners get little explanations, pros and advanced users get speed
 - **360+ color themes** with a preview before you pick (`theme`)
-- **A welcome dashboard** with your device info and ASCII art. It fits itself to your screen,
+- **A welcome dashboard** with your device info, ASCII art and a random quote. It fits itself to your screen,
   so it looks right on a phone held upright and on a big monitor
 - **Smart `cd`** that remembers folders (`cd proj` jumps to `~/code/my-project`)
+- **The down key picks files**: press ↓ and you get a list of the folders and files here. Arrows move, enter picks,
+  enter again opens the folder
+- **No `cd` needed**: type a folder's name and press enter. Works in zsh, fish, PowerShell and CMD
 - **Suggestions as you type** (grey text, press → to accept) and colored commands
 - **Fuzzy menus** everywhere: type a few letters, arrow keys, enter
 - **Android extras**: open settings screens, pull APKs, move files between Termux and your phone
@@ -170,7 +173,7 @@ Every command has `--help`. Here are the main ones. The full list with examples 
 | `theme` | color themes (360+) with a preview |
 | `font` | install a Nerd Font and set it in your terminal app. `font size 14` changes the size |
 | `style` | change the prompt look (or `seticon`, `setframe`, `setpill` directly) |
-| `art` | pick the dashboard ASCII art. `art -a name` adds your own |
+| `art` | pick the dashboard ASCII art. `art -a name` adds your own, `art -rm` deletes some, `art restore` brings built-in ones back |
 | `welcome` | show the dashboard. `welcome off` / `welcome on` |
 | `myname` | change the name on the dashboard |
 
@@ -257,6 +260,11 @@ Yours live in `~/.config/myterm/shortcuts` (one per line, `name = command`) and 
 | :-- | :-- |
 | `mkcd foo` | make a folder and go in |
 | `..` `...` `....` | go up 1, 2, 3 folders |
+| `fcd` | find a folder below this one and go there |
+| `fvim` | find files and open them in your editor |
+| `cpg` / `mvg` | copy / move, then go to that folder |
+| `bring` / `xport` | copy something here / to your Downloads |
+| `largefile` | the 20 biggest things in this folder |
 | `ls` `la` `lt` | list, long list, tree (with icons) |
 | `g` `ga` `gc` `gp` `gl` `gs` `gd` | git, add all, commit -m, push, pull, status, diff |
 | `gundo` | undo the last commit but keep your changes |
@@ -272,6 +280,9 @@ Yours live in `~/.config/myterm/shortcuts` (one per line, `name = command`) and 
 | keys | does |
 | :-- | :-- |
 | `alt+m` | open the myterm menu |
+| `↓` | list the folders and files here and pick one. after a word (`cd `, `git `) it lists what fits. fish shows folders and programs only |
+| `↑` | older commands |
+| folder name + `enter` | go into it, no `cd` needed |
 | `ctrl+r` | search everything you typed before |
 | `ctrl+t` | pick a file, paste its path *(zsh/fish)* |
 | `alt+c` | pick a folder, go there *(zsh/fish)* |
@@ -299,10 +310,11 @@ Some other things you can do:
 
 - **Your own theme:** copy any file from `themes/` into `~/.config/myterm/themes/`, change the colors, then `theme <name>`
 - **Your own art:** `art -a mycat`, paste, then press ctrl+d
+- **Your own quotes:** write them in `~/.config/myterm/quotes`, one per line
 - **Your own shortcuts and commands:** `shortcut add` / `shortcut new` (see [Shortcuts](#shortcuts))
 - **Your own guide:** drop a `.md` file in `~/.config/myterm/learn/` and it shows up in `learn`
 - **Full prompt control:** put your own Starship config at `~/.config/myterm/starship.user.toml`
-- **Turn things off:** `welcome off`, `export MYTERM_NO_AUTOLS=1` (stops the auto file list after `cd`), `NO_COLOR=1`,
+- **Turn things off:** `welcome off`, `myterm live off` (the list under what you type in zsh, handy on a slow phone), `export MYTERM_NO_AUTOLS=1` (stops the auto file list after `cd`), `NO_COLOR=1`,
   `touch ~/.config/myterm/no-update-check`
 
 ## Update and uninstall
@@ -327,6 +339,7 @@ shells/zsh/                    zsh config + aliases
 shells/fish/                   fish config + aliases
 shells/pwsh/                   powershell: every command, the menu and the dashboard
 shells/cmd/                    cmd: clink script, aliases, small shims that call powershell
+config/quotes.txt              the dashboard quotes
 config/tools.txt               every tool `tools` can install (both bash and powershell read it)
 config/                        starship template, fastfetch, nano, termux keys
 themes/                        360+ color themes (simple key=value files)
@@ -380,6 +393,7 @@ source and keep the credits. Some parts come from other people, so credit where 
   [termux-desktop](https://github.com/sabamdarif/termux-desktop) by **sabamdarif** (GPL-3.0)
 - **Color themes** in `themes/` came from sabamdarif's termux-color, which is based on [Gogh](https://github.com/Gogh-Co/Gogh)
 - **Prompt:** [Starship](https://starship.rs) · **plugins:** [zinit](https://github.com/zdharma-continuum/zinit),
+  [zsh-autocomplete](https://github.com/marlonrichert/zsh-autocomplete),
   [zsh-autosuggestions](https://github.com/zsh-users/zsh-autosuggestions),
   [fast-syntax-highlighting](https://github.com/zdharma-continuum/fast-syntax-highlighting) ·
   **tools:** [fzf](https://github.com/junegunn/fzf), [zoxide](https://github.com/ajeetdsouza/zoxide),

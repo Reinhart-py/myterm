@@ -50,3 +50,15 @@ snatch=getapk $*
 tssh=sshserver $*
 up=upgrade $*
 warp=phone $*
+ly=eza --icons=auto -la --group-directories-first --git $*
+lta=eza --icons=auto --tree -a --level=3 $*
+fcd=for /f "delims=" %i in ('fd --type d ^$B fzf') do @cd /d "%i"
+f=dir /s /b *$1*
+preview=files $*
+n=nvim $*
+bring=xcopy /e /i /y $* .
+cp2clip=copyfile $*
+psu=tasklist
+psg=tasklist $B findstr /i $*
+kill9=taskkill /f /pid $*
+ports=netstat -ano $B findstr LISTENING

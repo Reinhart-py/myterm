@@ -61,7 +61,57 @@ if test -d /data/data/com.termux
     alias ms 'cd /sdcard/Movies'
     alias pf 'cd $PREFIX'
     alias reload termux-reload-settings
+    alias texpo 'mkdir -p /sdcard/Download/Tmux-expo; and cp -r -t /sdcard/Download/Tmux-expo'
 end
+
+# finding things
+function f --description 'find files by name'
+    find . 2>/dev/null | grep -i -- $argv[1]
+end
+alias preview files
+function _myterm_find --argument-names t
+    if command -q fd
+        command fd --type $t
+    else if command -q fdfind
+        command fdfind --type $t
+    else
+        find . -type $t -not -path '*/.git/*' -not -path '*/node_modules/*' 2>/dev/null
+    end
+end
+function fcd --description 'find a folder below this one and go there'
+    set -l d (_myterm_find d | fzf --prompt='go to > '); and test -n "$d"; and builtin cd -- $d
+end
+function fvim --description 'pick files, then open them in your editor'
+    set -l files (_myterm_find f | fzf --multi --prompt='edit > ' --preview='bat --color=always --style=numbers {} 2>/dev/null || batcat --color=always {} 2>/dev/null || cat {}')
+    test (count $files) -gt 0; and eval $EDITOR (string escape -- $files)
+end
+alias fnvim fvim
+
+# files
+function bring --description 'copy something into this folder'
+    test -n "$argv[1]"; or begin; echo "usage: bring <file or folder>"; return 1; end
+    cp -rf $argv .
+end
+function xport --description 'copy something to your downloads folder'
+    test -n "$argv[1]"; or begin; echo "usage: xport <file or folder>"; return 1; end
+    set -l to $HOME/Downloads; test -d /sdcard/Download; and set to /sdcard/Download
+    mkdir -p $to; and cp -rf $argv $to/; and echo "copied to $to"
+end
+alias cp2clip copyfile
+alias ly la
+alias rf 'rm -rf'
+alias largefile 'du -h -x -s -- * | sort -r -h | head -20'
+
+# processes and ssh
+alias psu 'ps aux'
+alias kill9 'kill -9'
+alias startssh 'sshserver start'
+alias stopssh 'sshserver stop'
+alias ssh-start 'sshserver start'
+alias ssh-stop 'sshserver stop'
+command -q magick; and alias listfont "magick -list font | grep -iE 'font:.*'"
+command -q speedtest-cli; and not command -q speedtest; and alias speedtest speedtest-cli
+command -q delta; and alias diff 'delta --side-by-side'
 
 alias gco 'git checkout'
 alias gb 'git branch'

@@ -66,7 +66,46 @@ if [ -d /data/data/com.termux ]; then
   alias ms='cd /sdcard/Movies'
   alias pf='cd "$PREFIX"'
   alias reload='termux-reload-settings'
+  alias texpo='mkdir -p /sdcard/Download/Tmux-expo && cp -r -t /sdcard/Download/Tmux-expo'
 fi
+
+# finding things
+f() { find . 2>/dev/null | grep -i -- "$1"; }
+alias preview='files'
+_myterm_finddir() { if _has fd; then command fd --type d; elif _has fdfind; then command fdfind --type d; else find . -type d -not -path '*/.git/*' -not -path '*/node_modules/*' 2>/dev/null; fi; }
+_myterm_findfile() { if _has fd; then command fd --type f; elif _has fdfind; then command fdfind --type f; else find . -type f -not -path '*/.git/*' -not -path '*/node_modules/*' 2>/dev/null; fi; }
+# find a folder anywhere below this one and go there
+fcd() { local d; d=$(_myterm_finddir | fzf --prompt='go to > ') && [ -n "$d" ] && builtin cd -- "$d"; }
+# pick files (tab marks several), then open them in your editor
+fvim() {
+  local l files=()
+  while IFS= read -r l; do files+=("$l"); done < <(_myterm_findfile | fzf --multi --prompt='edit > ' --preview='bat --color=always --style=numbers {} 2>/dev/null || batcat --color=always {} 2>/dev/null || cat {}')
+  [ ${#files[@]} -gt 0 ] && eval "$EDITOR \"\${files[@]}\""
+}
+alias fnvim='fvim'
+
+# files
+bring() { [ -n "$1" ] || { echo "usage: bring <file or folder> - copy it into this folder"; return 1; }; cp -rf "$@" .; }
+xport() {   # copy to your downloads folder
+  [ -n "$1" ] || { echo "usage: xport <file or folder> - copy it to Downloads"; return 1; }
+  local to="$HOME/Downloads"; [ -d /sdcard/Download ] && to=/sdcard/Download
+  mkdir -p "$to" && cp -rf "$@" "$to/" && echo "copied to $to"
+}
+alias cp2clip='copyfile'
+alias ly='la'
+alias rf='rm -rf'
+alias largefile='du -h -x -s -- * | sort -r -h | head -20'
+
+# processes and ssh
+alias psu='ps aux'
+alias kill9='kill -9'
+alias startssh='sshserver start'
+alias stopssh='sshserver stop'
+alias ssh-start='sshserver start'
+alias ssh-stop='sshserver stop'
+_has magick && alias listfont="magick -list font | grep -iE 'font:.*'"
+_has speedtest-cli && ! _has speedtest && alias speedtest='speedtest-cli'
+_has delta && alias diff='delta --side-by-side'
 
 # more git
 alias gco='git checkout'

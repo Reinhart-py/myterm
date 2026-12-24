@@ -10,7 +10,7 @@ export MYTERM_SHELL="zsh $ZSH_VERSION"
 
 # --- paths -----------------------------------------------------------------
 typeset -U path   # no duplicates
-path=("$MYTERM_HOME/bin" "$HOME/.local/bin" "$HOME/bin" "$HOME/.cargo/bin" "$HOME/go/bin" $path)
+path=("$MYTERM_HOME/bin" "$HOME/.local/bin" "$HOME/bin" "$HOME/.cargo/bin" "$HOME/go/bin" "$HOME/.npm-global/bin" "$HOME/.local/share/nvim/mason/bin" $path)
 export EDITOR="${EDITOR:-$(command -v nvim || command -v micro || command -v nano || echo vi)}"
 export VISUAL="$EDITOR"
 
@@ -34,6 +34,7 @@ bindkey -e
 autoload -Uz edit-command-line && zle -N edit-command-line
 bindkey '^X^E' edit-command-line
 bindkey '^Z' undo
+bindkey '^Y' redo
 bindkey ' ' magic-space
 autoload -Uz zmv
 
@@ -55,6 +56,29 @@ _myterm_menu() { zle -I; "$MYTERM_HOME/bin/myterm" menu </dev/tty; zle reset-pro
 zle -N _myterm_menu
 bindkey '^[m' _myterm_menu
 
+# down on an empty line: list the files and folders here. arrows move, enter picks, enter again
+# opens the folder. on a line with text, down does what it normally does (list, or newer command).
+zmodload zsh/complist
+_myterm_files() {
+  local -a dirs=(*(N-/)) files=(*(N^-/))
+  compadd -V folders -f -q -S / -a dirs
+  compadd -V files -f -a files
+  compstate[insert]=menu
+}
+_myterm_down() {
+  if [[ -z $BUFFER ]]; then zle myterm-files
+  elif [[ $_myterm_down_was != *select* && $BUFFER != *$'\n'* && $HISTNO == $HISTCMD ]]; then zle menu-select
+  else zle ${_myterm_down_was:-down-line-or-history}; fi
+}
+zle -N _myterm_down
+_myterm_down_key() {   # runs after the plugins, because they set the arrow keys too
+  local was=${"$(bindkey '^[[B')"##* }
+  [[ $was != _myterm_down ]] && typeset -g _myterm_down_was=$was
+  zle -C myterm-files menu-select _myterm_files
+  (( $+widgets[menu-select] )) || zle -C menu-select menu-select _main_complete
+  bindkey '^[[B' _myterm_down; bindkey '^[OB' _myterm_down
+}
+
 # --- plugins (zinit loads them after the prompt shows, so startup stays fast) ---
 ZINIT_HOME="${XDG_DATA_HOME:-$HOME/.local/share}/zinit/zinit.git"
 if [[ ! -f "$ZINIT_HOME/zinit.zsh" ]]; then
@@ -64,14 +88,39 @@ fi
 if [[ -f "$ZINIT_HOME/zinit.zsh" ]]; then
   source "$ZINIT_HOME/zinit.zsh"
 
-  zinit wait lucid for \
+  # zsh-autocomplete sets up completion by itself. only do it here when the live list is off
+  _myterm_comp=''
+  [[ -f "$MYTERM_STATE/no-live-list" ]] && _myterm_comp='zicompinit; zicdreplay; _myterm_down_key'
+  _myterm_live_keys() {
+    # newer versions build their helper functions in a cache folder that zsh doesn't look in by itself
+    # (https://github.com/marlonrichert/zsh-autocomplete/issues/901)
+    local za="${XDG_CACHE_HOME:-$HOME/.cache}/zsh/zasync" plug="${ZINIT_HOME:h}/plugins/marlonrichert---zsh-autocomplete"
+    [[ -d $za ]] && fpath=("$za" $fpath)
+    setopt local_options extended_glob
+    local -a fns=($plug/Completions/_autocomplete__*~*.zwc(ND-:))
+    (( $#fns )) && builtin autoload -Uz $fns
+    # it finishes its setup at the next prompt. we load after the first one, so do it now
+    (( $+functions[.autocomplete__main:precmd] )) && .autocomplete__main:precmd
+    bindkey '^I' menu-select
+    [[ -n $terminfo[kcbt] ]] && bindkey -M menuselect "$terminfo[kcbt]" reverse-menu-complete
+    _myterm_down_key
+  }
+
+  # nocd: stay in your folder while they load, even if you press ctrl+c halfway
+  zinit wait lucid nocd depth=1 for \
     OMZL::key-bindings.zsh \
     OMZL::completion.zsh \
+    OMZL::git.zsh \
     blockf atpull'zinit creinstall -q .' zsh-users/zsh-completions \
-    atload'_zsh_autosuggest_start' zsh-users/zsh-autosuggestions \
-    atinit'zicompinit; zicdreplay' zdharma-continuum/fast-syntax-highlighting
+    atload'_zsh_autosuggest_start; bindkey "^ " autosuggest-accept' zsh-users/zsh-autosuggestions \
+    atinit"$_myterm_comp" zdharma-continuum/fast-syntax-highlighting
+
+  # the list of files, folders and commands under what you type. down goes into the list,
+  # up opens your history. it has to load last.
+  [[ -z $_myterm_comp ]] && zinit wait lucid nocd depth=1 atload'_myterm_live_keys' for marlonrichert/zsh-autocomplete
 else
   autoload -Uz compinit && compinit
+  _myterm_down_key
 fi
 ZSH_AUTOSUGGEST_HIGHLIGHT_STYLE='fg=8'   # grey suggestions, follows your theme
 

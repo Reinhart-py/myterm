@@ -51,6 +51,7 @@ usage:
   myterm version     show which version you're on
   myterm keys        list the keyboard shortcuts
   myterm level       beginner, pro or advanced (how much it explains and asks)
+  myterm live off    zsh: turn off the list under what you type (on brings it back)
   myterm uninstall   remove everything and put your old files back
 
 every command also has its own help:  <command> --help
@@ -122,7 +123,9 @@ art - pick the ascii art shown on the dashboard
 usage:
   art             open the picker (arrows to browse, enter to use)
   art -a <name>   add your own art: paste it, then press ctrl+d
-  art -rm         delete one of your own arts
+  art -rm         pick art to delete (tab marks several)
+  art -rm cat     delete it by name
+  art restore     bring back built-in art you deleted
 
 built-in art lives in the repo, yours goes in ~/.config/myterm/ascii/
 tip: art narrower than ~30 characters looks best on phones.
@@ -613,6 +616,10 @@ Defined in `shells/zsh/aliases.zsh`, `shells/fish/aliases.fish`, `shells/pwsh/pr
   shortcuts
   mkcd <dir>       make a folder and go into it
   cpg / mvg        copy/move, then go to the destination folder
+  fcd              find a folder below this one and go there
+  fvim             find files and open them in your editor
+  bring / xport    copy something here / to your Downloads
+  largefile        the 20 biggest things in this folder
   cd <name>        smart cd (zoxide). remembers where you have been
   .. / ... / ....  go up 1, 2, 3 folders
   ls / la / lt     list files (eza with icons), long list, tree
