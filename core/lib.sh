@@ -107,12 +107,23 @@ preview_pos() {
   if [ "$(cols)" -ge 100 ]; then echo "right:55%:wrap"; else echo "down:50%:wrap"; fi
 }
 
-# one fzf look for every menu, so they all feel the same
+# one fzf look for every menu, so they all feel the same. it uses its own full screen, so your
+# old output stays untouched and nothing breaks when a phone keyboard opens or the phone turns.
 pick() {
   has fzf || die "this needs fzf. install it with: $(install_hint fzf)"
-  fzf --height=80% --layout=reverse --border=rounded --info=inline \
+  fzf --no-height --layout=reverse --border=rounded --info=inline \
       --color=fg:7,bg:-1,hl:4,fg+:15,bg+:8,hl+:4,prompt:4,pointer:4,marker:2,border:8,header:8,info:8 \
       "$@"
+}
+
+# read_line "question" [text to start with]  -> puts what you typed in $REPLY. returns 1 if it's empty.
+# arrows, home and end work while you type
+read_line() {
+  local p="?? $1: "
+  # bash 3 (macos) can't start with a text
+  if [ -n "${2:-}" ] && [ "${BASH_VERSINFO[0]}" -ge 4 ]; then IFS= read -e -r -p "$p" -i "$2" REPLY </dev/tty || REPLY=""
+  else IFS= read -e -r -p "$p" REPLY </dev/tty || REPLY=""; fi
+  [ -n "$REPLY" ]
 }
 
 # like powerlevel10k's wizard: show the icons once and ask if they look right.

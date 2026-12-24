@@ -2,7 +2,7 @@
 #? myterm - the main command. start here if you forget anything.
 #?
 #? usage:
-#?   myterm             open the menu (or press alt+m anywhere)
+#?   myterm             open the menu (or press alt+m anywhere). left/right = tabs, type = search
 #?   myterm help        list every command, grouped, with one line each
 #?   myterm update      pull the latest version and rebuild your prompt
 #?   myterm doctor      check what's installed and what's missing
@@ -148,57 +148,6 @@ doctor() {
   [ "$missing" -eq 0 ] && ok "all good." || say "$missing optional tool(s) missing. things still work, some commands will just ask to install them."
 }
 
-# ---------------------------------------------------------------------------
-# the menu. one place to reach everything, so nobody has to remember names.
-# each row: category|what you see|what runs. "ASK:question:command" asks first.
-# ---------------------------------------------------------------------------
-MENU='
-start|learn - easy guides (npm, git, docker, hosting...)|learn
-start|run - what can I run in this folder?|run
-start|langs - which languages is this project in?|langs
-start|shortcuts - see them all, add your own|shortcut
-start|my level: beginner / pro / advanced|myterm level
-style|colors - pick a color theme|theme
-style|font - pick a nerd font|font
-style|prompt - arrow, frame, pill shape|style
-style|ascii art on the dashboard|art
-style|your name on the dashboard|ASK:your name:myname
-style|dashboard on startup: turn off|welcome off
-style|dashboard on startup: turn on|welcome on
-style|wallpaper (android)|wallpaper
-style|reset colors and prompt to default|RESET
-install|tools - pick from 100+ (git, node, docker, caddy...)|tools
-install|update system packages|upgrade
-install|update myterm itself|myterm update
-install|check what is installed|myterm doctor
-files|browse files with preview|files
-files|search text inside files|ASK:text to find:search
-files|find big files|bigfiles
-files|biggest things in this folder|disk
-files|quick notes - show|note
-files|quick notes - add|ASK:note:note
-files|unpack an archive|PICKFILE:extract
-files|backup - save folders with a tag|backup
-files|backups - see, restore or delete them|backup restore
-files|delete many files/folders (trash, can undo)|delete
-android|android settings screens|settings
-android|copy an app apk here|getapk
-android|bring files from phone storage|phone in
-android|send files to phone downloads|phone out
-android|fastest package mirror|mirror
-network|my ip addresses|myip
-network|share this folder on wifi|share
-network|terminal in a browser (view only)|webterm
-network|ssh server - start|sshserver start
-network|ssh server - stop|sshserver stop
-system|stop running programs|killapp
-system|clean caches|cleanup
-system|git good defaults|gitsetup
-help|all commands|myterm help
-help|keyboard shortcuts|myterm keys
-help|uninstall myterm|myterm uninstall
-'
-
 keys() {
   cat <<KEYS
 
@@ -230,33 +179,93 @@ keys() {
 KEYS
 }
 
-menu() {
-  local row label cmd input f
-  is_android && android_rows=1 || android_rows=0
-  local menu_rows="$MENU"
-  [ -f "$MYTERM_STATE/update-available" ] && menu_rows="install|>> update available - get it now|myterm update
-$MENU"
-  row=$(printf '%s\n' "$menu_rows" | grep -v '^$' \
-    | { [ "$android_rows" = 1 ] && cat || grep -v '^android|' | grep -v '(android)'; } \
-    | awk -F'|' '{printf "%-8s %s\t%s\n", $1, $2, $3}' \
-    | pick --delimiter='\t' --with-nth=1 --prompt="myterm > " \
-           --header="type to search   enter = open   esc = close") || return 0
-  cmd=$(printf '%s' "$row" | cut -f2)
-  label=$(printf '%s' "$row" | cut -f1 | sed 's/^[a-z]* *//')
+# ---------------------------------------------------------------------------
+# the menu. one place to reach everything, so nobody has to remember names.
+# the rows live in config/menu.txt, powershell and cmd use the same file.
+# ---------------------------------------------------------------------------
+menu_rows() { # menu_rows <tab> <1 on android> <screen width>  -> name, what it does, command, after (tab separated)
+  awk -F'|' -v tab="$1" -v android="$2" -v room="$(($3 - 8))" -v z="$c_0" -v d="$c_dim" -v g="$c_ok" '
+    function wrap(t,   n, i, w, out, len) {          # break between words, not inside them
+      n = split(t, w, " ")
+      for (i = 1; i <= n; i++) {
+        if (len && len + length(w[i]) + 1 > room) { out = out "\\n"; len = 0 }
+        out = out (len ? " " : "") w[i]; len += length(w[i]) + (len ? 1 : 0)
+      }
+      return out
+    }
+    /^#/ || NF < 6 || $2 == "windows" || ($2 == "android" && !android) { next }
+    tab == "all" { if ($1 == "home") next }          # home only repeats rows from other tabs
+    tab != "all" && $1 != tab { next }
+    { cmd = $5; sub(/^ASK:[^:]*:/, "", cmd); sub(/^PICKFILE:/, "", cmd); if (cmd == "RESET") cmd = "theme reset"
+      name = (tab == "all") ? sprintf("%-10s%s", $1, $3) : $3
+      printf "%s\t%s\t%s\t%s\n", name, wrap($4) "\\n" d "or just type: " z g cmd z, $5, $6 }
+  ' "$MYTERM_HOME/config/menu.txt"
+}
+
+menu_head() { # menu_head <tab> <screen width>: the tabs, then the keys
+  local t line="" n=0 at=1 W="$2"
+  for t in $tabs; do
+    n=$((n + 1)); [ "$t" = "$1" ] && at=$n
+    if [ "$t" = "$1" ]; then line="$line${c_0}${c_acc}"$'\e[7m'" $t ${c_0}"; else line="$line${c_dim} $t ${c_0}"; fi
+  done
+  # not enough room for all the tabs (phones): show only the open one
+  [ "$W" -lt 86 ] && line="${c_acc}< "$'\e[7m'" $1 ${c_0}${c_acc} >${c_0}  ${c_dim}$at of $n${c_0}"
+  printf '%s\n' "$line"
+  [ -f "$MYTERM_STATE/update-available" ] && printf '%s\n' "${c_warn}new version is out: install > update myterm${c_0}"
+  if [ "$W" -lt 100 ]; then printf '%s' "${c_dim}left/right = more   esc = close${c_0}"
+  else printf '%s' "${c_dim}left/right = tabs   type = search   ctrl+f = search in all   enter = open   esc = close${c_0}"; fi
+}
+
+menu_run() { # menu_run <command>
+  local cmd="$1" q f
   case "$cmd" in
     ASK:*)
       q=${cmd#ASK:}; q=${q%%:*}; cmd=${cmd#ASK:*:}
-      printf '%s ' "${c_acc}??${c_0} $q:"; read -r input
-      [ -n "$input" ] || return 0
-      "$MYTERM_HOME/bin/$cmd" "$input" ;;
+      read_line "$q" || return 1
+      "$MYTERM_HOME/bin/$cmd" "$REPLY" ;;
     PICKFILE:*)
-      f=$(ls -A | pick --prompt="${cmd#PICKFILE:} > ") || return 0
+      f=$(ls -A | pick --prompt="${cmd#PICKFILE:} > ") || return 1
       "$MYTERM_HOME/bin/${cmd#PICKFILE:}" "$f" ;;
     RESET)
-      ask "reset colors and prompt to default?" y ! || return 0
+      ask "reset colors and prompt to default?" y ! || return 1
       "$MYTERM_HOME/bin/theme" reset; "$MYTERM_HOME/bin/style" reset ;;
-    *) set -- $cmd; first=$1; shift; "$MYTERM_HOME/bin/$first" "$@" ;;
+    *) set -- $cmd; q=$1; shift; "$MYTERM_HOME/bin/$q" "$@" ;;
   esac
+  return 0
+}
+
+menu() {
+  local tab=home query="" out key row cmd after W pos android="" tabs="home look shortcuts install files network system help all" k
+  has fzf || { show_help; warn "the menu needs fzf. install it with: $(install_hint fzf)"; return 1; }
+  is_android && { android=1; tabs="home look shortcuts install files network system phone help all"; }
+  while :; do
+    W=$(cols)
+    # one small strip at the bottom says what the row does. gone when there is no room
+    pos="down:4:wrap:border-top"; [ "$(rows)" -lt 13 ] && pos="$pos:hidden"
+    out=$(menu_rows "$tab" "$android" "$W" | SHELL=$BASH pick --ansi --delimiter='\t' --with-nth=1 --print-query --query="$query" \
+      --expect=left,right,tab,btab,ctrl-f --prompt="myterm > " --header="$(menu_head "$tab" "$W")" \
+      --preview='printf "%b\n" {2}' --preview-window="$pos")
+    k=$?
+    # 0 = picked, 1 = nothing matched. anything else is esc
+    [ "$k" -le 1 ] || return 0
+    query=$(printf '%s\n' "$out" | sed -n 1p); key=$(printf '%s\n' "$out" | sed -n 2p); row=$(printf '%s\n' "$out" | sed -n 3p)
+    case "$key" in
+      right|tab) tab=$(printf '%s %s' "$tabs" "$tabs" | tr ' ' '\n' | awk -v t="$tab" 'p { print; exit } $0 == t { p = 1 }'); continue ;;
+      left|btab) tab=$(printf '%s %s' "$tabs" "$tabs" | tr ' ' '\n' | awk -v t="$tab" '$0 == t && NR > 1 { print p; exit } { p = $0 }'); continue ;;
+      ctrl-f) tab=all; continue ;;
+    esac
+    # nothing found in this tab? look in all of them
+    if [ -z "$row" ]; then [ "$tab" = all ] && query=""; tab=all; continue; fi
+    query=""
+    cmd=$(printf '%s' "$row" | cut -f3); after=$(printf '%s' "$row" | cut -f4)
+    menu_run "$cmd" || continue
+    [ -f "$MYTERM_HOME/config/menu.txt" ] || return 0   # uninstalled
+    if [ "$after" = wait ]; then
+      printf '\n%s ' "${c_dim}any key = back to the menu   q = close${c_0}"
+      read -rsn1 k </dev/tty || return 0
+      printf '\n'; case "$k" in q|Q) return 0 ;; esac
+    fi
+  done
 }
 
 case "${1:-}" in

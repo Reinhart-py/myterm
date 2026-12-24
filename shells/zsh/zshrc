@@ -52,7 +52,7 @@ zle -N _myterm_sudo
 bindkey '\e\e' _myterm_sudo
 
 # alt+m opens the myterm menu from anywhere
-_myterm_menu() { zle -I; "$MYTERM_HOME/bin/myterm" menu </dev/tty; zle reset-prompt; }
+_myterm_menu() { zle -I; "$MYTERM_HOME/bin/myterm" menu </dev/tty; _myterm_shortcuts; zle reset-prompt; }
 zle -N _myterm_menu
 bindkey '^[m' _myterm_menu
 
@@ -66,7 +66,7 @@ _myterm_files() {
   compstate[insert]=menu
 }
 _myterm_down() {
-  if [[ -z $BUFFER ]]; then zle myterm-files
+  if [[ -z $BUFFER ]]; then zle ${${widgets[_myterm_down_pick]:+_myterm_down_pick}:-myterm-files}
   elif [[ $_myterm_down_was != *select* && $BUFFER != *$'\n'* && $HISTNO == $HISTCMD ]]; then zle menu-select
   else zle ${_myterm_down_was:-down-line-or-history}; fi
 }
@@ -78,6 +78,33 @@ _myterm_down_key() {   # runs after the plugins, because they set the arrow keys
   (( $+widgets[menu-select] )) || zle -C menu-select menu-select _main_complete
   bindkey '^[[B' _myterm_down; bindkey '^[OB' _myterm_down
 }
+
+# --- phones: keep the screen clean when the keyboard opens or the phone turns ---------
+# android cuts the screen in half when the keyboard opens. a list taller than that half gets
+# drawn twice. so on phones the list stays short, and the big ones use their own full screen.
+if [[ -d /data/data/com.termux || -n $MYTERM_PHONE ]]; then
+  zstyle ':autocomplete:*:*' list-lines 7
+  _myterm_cols=$COLUMNS
+  TRAPWINCH() {
+    # turned to a narrower screen: the old prompt line got wrapped, so wipe the extra pieces of it
+    if (( COLUMNS < _myterm_cols )) && zle; then
+      local extra=$(( (_myterm_cols + COLUMNS - 1) / COLUMNS - 1 ))
+      print -n "\e[${extra}A\r\e[J"; zle reset-prompt
+    fi
+    _myterm_cols=$COLUMNS
+  }
+  if (( $+commands[fzf] )); then
+    _myterm_down_pick() {   # the down key list, but on its own screen
+      local dirs=(*(N-/)) files=(*(N^-/)) p
+      p=$(print -rl -- ${^dirs}/ $files | fzf --no-height --prompt='here > ' --header='enter = pick   esc = close')
+      [[ -n $p ]] && { BUFFER=${(q)p}; CURSOR=$#BUFFER; }
+      zle reset-prompt
+    }
+    zle -N _myterm_down_pick
+  fi
+  # same for ctrl+t, ctrl+r and alt+c
+  export FZF_CTRL_T_OPTS=--no-height FZF_CTRL_R_OPTS=--no-height FZF_ALT_C_OPTS=--no-height
+fi
 
 # --- plugins (zinit loads them after the prompt shows, so startup stays fast) ---
 ZINIT_HOME="${XDG_DATA_HOME:-$HOME/.local/share}/zinit/zinit.git"
@@ -157,17 +184,22 @@ source "$MYTERM_HOME/shells/zsh/aliases.zsh"
 # --- your own shortcuts and commands (shortcut add / shortcut new) ---------------
 path=("$MYTERM_STATE/bin" $path)
 _myterm_shortcuts() {
-  local n c
-  [[ -r "$MYTERM_STATE/shortcuts" ]] || return 0
+  local n c now=''
+  [[ -r "$MYTERM_STATE/shortcuts" ]] && now=$(<"$MYTERM_STATE/shortcuts")
+  [[ $now == "$_myterm_sc_was" ]] && return 0
+  # forget yours first, so removed ones are gone and the built-in ones come back
+  if (( $#_myterm_mine )); then unalias -- $_myterm_mine 2>/dev/null; source "$MYTERM_HOME/shells/zsh/aliases.zsh"; fi
+  typeset -g _myterm_sc_was=$now; typeset -ga _myterm_mine=()
   while IFS='=' read -r n c; do
     n=${n//[[:space:]]/}; c=${c#"${c%%[![:space:]]*}"}
     [[ -z $n || $n == \#* || -z $c ]] && continue
-    alias -- "$n=$c"
-  done < "$MYTERM_STATE/shortcuts"
+    alias -- "$n=$c"; _myterm_mine+=("$n")
+  done <<< "$now"
 }
 _myterm_shortcuts
-# after 'shortcut add/rm', load the change in this tab too
-shortcut() { command shortcut "$@"; local r=$?; _myterm_shortcuts; [[ $1 == rm || $1 == remove || $1 == del ]] && unalias -- "$2" 2>/dev/null; return $r; }
+# after you change shortcuts, load them in this tab too
+shortcut() { command shortcut "$@"; local r=$?; _myterm_shortcuts; return $r; }
+myterm() { command myterm "$@"; local r=$?; _myterm_shortcuts; return $r; }
 
 # --- prompt (starship) -------------------------------------------------------
 # first start: check once that the icons show up (like powerlevel10k's wizard)

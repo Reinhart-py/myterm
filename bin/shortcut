@@ -2,12 +2,14 @@
 #? shortcut - see every shortcut, and make your own
 #?
 #? usage:
-#?   shortcut                       list all shortcuts (type to search)
+#?   shortcut                       see them all. enter on one to change, rename or remove it
+#?   shortcut add                   make a new one, it asks you what it needs
 #?   shortcut add gs git status     make 'gs' run 'git status'
 #?   shortcut add serve "python -m http.server 8000"
 #?   shortcut rm gs                 remove one of yours
 #?   shortcut edit                  open your shortcuts file
 #?   shortcut new mytool            make your own command (a small script) and open it
+#?   shortcut ls                    just print the list
 #?
 #? yours live in ~/.config/myterm/shortcuts (one per line: name = command)
 #? and ~/.config/myterm/bin (your own commands). they work in zsh, fish,
@@ -21,47 +23,117 @@ mybin="$MYTERM_STATE/bin"
 
 valid() { case "$1" in ""|*[!A-Za-z0-9_.-]*) return 1 ;; esac; }
 
-list_all() {
-  grep -vE '^\s*(#|$)' "$file" | sed -E 's/^\s*([^ =]+)\s*=\s*(.*)$/\1|\2|yours/'
+# is this name in your file?
+mine() { awk -F= -v n="$1" '{ gsub(/[ \t]/, "", $1) } $1 == n { f = 1 } END { exit !f }' "$file"; }
+builtin_one() { grep -qE "^alias $1=" "$MYTERM_HOME/shells/zsh/aliases.zsh"; }
+drop() {
+  local left
+  left=$(awk -v n="$1" '{ k = $0; sub(/=.*/, "", k); gsub(/[ \t]/, "", k) } k != n || !/=/' "$file") || return 1
+  printf '%s\n' "$left" >"$file"
+}
+save() { drop "$1"; printf '%s = %s\n' "$1" "$2" >>"$file"; ok "'$1' now runs: $2"; }
+
+list_all() { # name|kind|command
+  local f
+  grep -vE '^[[:space:]]*(#|$)' "$file" | sed -E 's/^[[:space:]]*([^ =]+)[[:space:]]*=[[:space:]]*(.*)$/\1|yours|\2/'
+  for f in "$mybin"/*; do [ -f "$f" ] && printf '%s|your command|%s\n' "$(basename "$f")" "$f"; done
   grep -hoE "^alias [A-Za-z0-9_.-]+='[^']*'" "$MYTERM_HOME/shells/zsh/aliases.zsh" \
-    | sed -E "s/^alias ([^=]+)='(.*)'$/\1|\2|built-in/"
-  for f in "$mybin"/*; do [ -f "$f" ] && printf '%s|%s|your command\n' "$(basename "$f")" "$f"; done
+    | sed -E "s/^alias ([^=]+)='(.*)'$/\1|built-in|\2/"
+}
+
+# is it ok to use this name? asks when something else already has it
+name_ok() {
+  valid "$1" || { warn "a name can only have letters, numbers and . _ - (no spaces)"; return 1; }
+  if mine "$1"; then ask "you already have '$1'. replace it?"
+  elif has "$1" || builtin_one "$1"; then ask "'$1' is already a command. use your shortcut instead of it?" n
+  fi
+}
+
+add() { # add [name] [command...]
+  local name="${1:-}" cmd
+  [ $# -gt 0 ] && shift
+  cmd="$*"
+  if [ -z "$name" ] || [ -z "$cmd" ]; then
+    [ -t 0 ] || { warn "use it like: shortcut add gs git status"; return 1; }
+    explain "a shortcut is a short word that runs a longer command. example: gs runs git status. empty = stop."
+    if [ -z "$name" ]; then read_line "short name (like gs)" || return 1; name=$REPLY; fi
+    name_ok "$name" || return 1
+    read_line "what should '$name' run (like git status)" || return 1
+    cmd=$REPLY
+  else name_ok "$name" || return 1; fi
+  save "$name" "$cmd"
+  say "type $name to use it."
+}
+
+new() { # new [name]
+  local name="${1:-}" f
+  if [ -z "$name" ] && [ -t 0 ]; then read_line "name of your command" || return 1; name=$REPLY; fi
+  valid "$name" || { warn "use it like: shortcut new mytool"; return 1; }
+  mkdir -p "$mybin"; f="$mybin/$name"
+  if [ ! -f "$f" ]; then
+    printf '#!/usr/bin/env bash\n# %s - say what it does here\n# run it by typing: %s\n\necho "hello from %s. you passed: $*"\n' "$name" "$name" "$name" >"$f"
+    chmod +x "$f"
+    explain "this is a small bash script. change it, save, then type '$name' to run it."
+  fi
+  ok "your command: $f"
+  "${EDITOR:-nano}" "$f"
+}
+
+remove() { # remove <name>
+  if mine "$1"; then drop "$1"; ok "removed '$1'."
+  elif valid "$1" && [ -f "$mybin/$1" ]; then ask "delete your command '$1'?" n && rm -f "${mybin:?}/${1:?}" && ok "deleted '$1'."
+  else warn "you don't have a shortcut called '$1'. see: shortcut"; return 1; fi
+}
+
+# what do you want to do with this one?
+change() { # change <name> <kind> <command>
+  local name="$1" kind="$2" cmd="$3" todo new
+  case "$kind" in
+    yours) todo="change what it runs
+rename it
+remove it" ;;
+    "your command") todo="open it in the editor
+delete it" ;;
+    *) todo="make my own version" ;;
+  esac
+  todo=$(printf '%s\nback\n' "$todo" | pick --prompt="$name > " --header="$name = $cmd") || return 0
+  case "$todo" in
+    change*|make*) say "now: $cmd"; read_line "what should '$name' run" "$cmd" && save "$name" "$REPLY" ;;
+    rename*) read_line "new name for '$name'" "$name" && new=$REPLY && [ "$new" != "$name" ] && name_ok "$new" && drop "$name" && save "$new" "$cmd" ;;
+    remove*|delete*) remove "$name" ;;
+    open*) "${EDITOR:-nano}" "$cmd" ;;
+  esac
+}
+
+screen() {
+  local row W keys
+  has fzf || return 1
+  while :; do
+    W=$(cols); keys="enter = change   esc = close"; [ "$W" -ge 60 ] && keys="type = search   $keys"
+    row=$({ printf '%s\n' "+ add a new shortcut||add" "+ make your own command (a script)||new" "+ open the shortcuts file||edit"; list_all; } \
+      | awk -v a="$c_acc" -v g="$c_ok" -v d="$c_dim" -v z="$c_0" -v w="$W" '
+        { i = index($0, "|"); n = substr($0, 1, i - 1); r = substr($0, i + 1); i = index(r, "|"); k = substr(r, 1, i - 1); c = substr(r, i + 1) }
+        k == "" { printf "%s\t%s\t%s\t%s\n", a n z, n, "do", c; next }
+        { p = (k == "built-in") ? d : g
+          if (w < 60) printf "%s%-9s%s %s\t%s\t%s\t%s\n", (k == "built-in" ? "" : g), n, z, c, n, k, c
+          else printf "%-14s %s%-13s%s %s\t%s\t%s\t%s\n", n, p, k, z, c, n, k, c }' \
+      | pick --ansi --delimiter='\t' --with-nth=1 --prompt="shortcuts > " \
+          --header="$keys") || return 0
+    set -- "$(printf '%s' "$row" | cut -f2)" "$(printf '%s' "$row" | cut -f3)" "$(printf '%s' "$row" | cut -f4-)"
+    if [ "$2" = do ]; then
+      case "$3" in add) add ;; new) new ;; edit) "${EDITOR:-nano}" "$file" ;; esac
+    else change "$@"; fi
+  done
 }
 
 case "${1:-list}" in
   list|ls|"")
-    explain "a shortcut is a short word that runs a longer command. 'shortcut add' makes your own."
-    rows=$(list_all | awk -F'|' '{ printf "%-12s %-10s %s\n", $1, "(" $3 ")", $2 }')
-    if [ -t 1 ] && has fzf && [ "$1" != ls ]; then
-      printf '%s\n' "$rows" | fzf --prompt 'shortcuts > ' --header 'type to search. enter = show it. esc = close' >/dev/null
-    else printf '%s\n' "$rows"; fi ;;
-  add|new-shortcut)
-    name="${2:-}"; shift 2 2>/dev/null; cmd="$*"
-    if ! valid "$name" || [ -z "$cmd" ]; then warn "use it like: shortcut add gs git status"; exit 1; fi
-    if grep -qE "^\s*$name\s*=" "$file"; then
-      ask "you already have '$name'. replace it?" || exit 0
-      grep -vE "^\s*$name\s*=" "$file" >"$file.tmp" && mv "$file.tmp" "$file"
-    elif has "$name" || grep -qE "^alias $name=" "$MYTERM_HOME/shells/zsh/aliases.zsh"; then
-      ask "'$name' is already a command. use your shortcut instead of it?" n || exit 0
-    fi
-    printf '%s = %s\n' "$name" "$cmd" >>"$file"
-    ok "'$name' now runs: $cmd"
-    say "works in new tabs. in this one too if you use zsh, fish or powershell." ;;
-  rm|remove|del)
-    name="${2:-}"
-    grep -qE "^\s*$name\s*=" "$file" 2>/dev/null || { warn "you don't have a shortcut called '$name'. see: shortcut"; exit 1; }
-    grep -vE "^\s*$name\s*=" "$file" >"$file.tmp" && mv "$file.tmp" "$file" && ok "removed '$name'." ;;
+    if [ -t 0 ] && [ -t 1 ] && has fzf && [ "${1:-}" != ls ]; then screen
+    else list_all | awk -F'|' '{ k = $2; n = $1; sub(/^[^|]*\|[^|]*\|/, ""); printf "%-12s %-14s %s\n", n, "(" k ")", $0 }'; fi ;;
+  add|new-shortcut) shift; add "$@" ;;
+  rm|remove|del) remove "${2:-}" ;;
   edit|-e) "${EDITOR:-nano}" "$file" ;;
-  new|script)
-    name="${2:-}"; valid "$name" || { warn "use it like: shortcut new mytool"; exit 1; }
-    mkdir -p "$mybin"; f="$mybin/$name"
-    if [ ! -f "$f" ]; then
-      printf '#!/usr/bin/env bash\n# %s - say what it does here\n# run it by typing: %s\n\necho "hello from %s. you passed: $*"\n' "$name" "$name" "$name" >"$f"
-      chmod +x "$f"
-      explain "this is a small bash script. change it, save, then type '$name' to run it."
-    fi
-    ok "your command: $f"
-    "${EDITOR:-nano}" "$f" ;;
+  new|script) new "${2:-}" ;;
   -h|--help|help) usage "$0" ;;
   *) warn "don't know '$1'. see: shortcut --help"; exit 1 ;;
 esac

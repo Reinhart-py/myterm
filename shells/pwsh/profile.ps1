@@ -93,8 +93,12 @@ function script:WriteUtf8($p, $t) { [IO.File]::WriteAllText($p, $t, (New-Object 
 # the same fzf look as on linux/android
 function script:Pick {
     if (-not (Has fzf)) { Warn "this needs fzf. install it: winget install junegunn.fzf"; return $null }
-    $input | fzf --height=80% --layout=reverse --border=rounded --info=inline `
+    # previews are written for cmd. a SHELL left over from git bash would run them in bash
+    $sh = $env:SHELL; $env:SHELL = $null
+    # full screen, so nothing gets messed up when you resize the window
+    $input | fzf --no-height --layout=reverse --border=rounded --info=inline `
         --color='fg:7,bg:-1,hl:4,fg+:15,bg+:8,hl+:4,prompt:4,pointer:4,marker:2,border:8,header:8,info:8' @args
+    $env:SHELL = $sh
 }
 
 # your level: beginner, pro or advanced (myterm level). same rules as linux:
@@ -669,61 +673,123 @@ function global:checksum {
 # ---------------------------------------------------------------------------
 # your own shortcuts (~\.config\myterm\shortcuts, 'name = command') and commands (~\.config\myterm\bin)
 function script:LoadShortcuts {
+    # forget yours first, so removed ones are gone and the ones you replaced come back
+    foreach ($n in @($script:MyShortcuts.Keys)) {
+        $old = $script:MyShortcuts[$n]
+        Remove-Item "function:global:$n" -Force -ErrorAction SilentlyContinue
+        if ($old -is [scriptblock]) { Set-Item "function:global:$n" $old } elseif ($old) { Set-Alias $n $old -Scope Global -Force -ErrorAction SilentlyContinue }
+    }
+    $script:MyShortcuts = @{}
     $f = Join-Path $env:MYTERM_STATE 'shortcuts'
     if (-not (Test-Path $f)) { return }
     foreach ($line in [IO.File]::ReadAllLines($f)) {
         if ($line -match '^\s*([A-Za-z0-9_.-]+)\s*=\s*(.+)$') {
             $n = $Matches[1]; $c = $Matches[2].Trim()
+            if (-not $script:MyShortcuts.ContainsKey($n)) {
+                $a = Get-Item "alias:$n" -ErrorAction SilentlyContinue; $fn = Get-Item "function:$n" -ErrorAction SilentlyContinue
+                $script:MyShortcuts[$n] = if ($a) { $a.Definition } elseif ($fn) { $fn.ScriptBlock } else { '' }
+            }
             Remove-Item "alias:$n" -Force -ErrorAction SilentlyContinue
             Set-Item "function:global:$n" ([scriptblock]::Create("$c @args"))
         }
     }
 }
-function global:shortcut {
+$script:MyShortcuts = @{}
+
+function script:ShortcutFile {
     $f = Join-Path $env:MYTERM_STATE 'shortcuts'
-    $mybin = Join-Path $env:MYTERM_STATE 'bin'
     if (-not (Test-Path $f)) { WriteUtf8 $f "# your shortcuts. one per line:  name = command`n# example:`n# gs = git status`n" }
+    $f
+}
+function script:ShortcutRows { # name, kind, command
+    foreach ($l in [IO.File]::ReadAllLines((ShortcutFile))) { if ($l -match '^\s*([^#\s=][^=\s]*)\s*=\s*(.+)$') { [pscustomobject]@{ Name = $Matches[1]; Kind = 'yours'; Cmd = $Matches[2] } } }
+    $mybin = Join-Path $env:MYTERM_STATE 'bin'
+    if (Test-Path $mybin) { Get-ChildItem $mybin -File | ForEach-Object { [pscustomobject]@{ Name = $_.BaseName; Kind = 'your command'; Cmd = $_.FullName } } }
+    foreach ($l in (Get-Content (Join-Path $env:MYTERM_HOME 'shells\zsh\aliases.zsh'))) { if ($l -match "^alias ([A-Za-z0-9_.-]+)='([^']*)'") { [pscustomobject]@{ Name = $Matches[1]; Kind = 'built-in'; Cmd = $Matches[2] } } }
+}
+function script:ShortcutMine($n) { [bool](ShortcutRows | Where-Object { $_.Kind -eq 'yours' -and $_.Name -eq $n }) }
+function script:ShortcutDrop($n) {
+    $f = ShortcutFile
+    WriteUtf8 $f ((@([IO.File]::ReadAllLines($f) | Where-Object { $_ -notmatch "^\s*$([regex]::Escape($n))\s*=" }) -join "`n") + "`n")
+}
+function script:ShortcutSave($n, $c) {
+    ShortcutDrop $n; $f = ShortcutFile
+    WriteUtf8 $f ((ReadUtf8 $f) + "$n = $c`n")
+    LoadShortcuts; Ok "'$n' now runs: $c"
+}
+# is it ok to use this name? asks when something else already has it
+function script:ShortcutNameOk($n) {
+    if ($n -notmatch '^[A-Za-z0-9_.-]+$') { Warn 'a name can only have letters, numbers and . _ - (no spaces)'; return $false }
+    if (ShortcutMine $n) { return (Ask "you already have '$n'. replace it?") }
+    if (Get-Command $n -ErrorAction SilentlyContinue) { return (Ask "'$n' is already a command. use your shortcut instead of it?" 'n') }
+    $true
+}
+function script:ShortcutRemove($n) {
+    if (ShortcutMine $n) { ShortcutDrop $n; LoadShortcuts; Ok "removed '$n'."; return }
+    $mine = ShortcutRows | Where-Object { $_.Kind -eq 'your command' -and $_.Name -eq $n } | Select-Object -First 1
+    if ($mine) { if (Ask "delete your command '$n'?" 'n') { Remove-Item -LiteralPath $mine.Cmd; Ok "deleted '$n'." }; return }
+    Warn "you don't have a shortcut called '$n'. see: shortcut"
+}
+function script:ShortcutChange($r) {
+    $todo = switch ($r.Kind) { 'yours' { 'change what it runs', 'rename it', 'remove it' } 'your command' { 'open it in the editor', 'delete it' } default { 'make my own version' } }
+    $n = $r.Name
+    $do = @($todo) + 'back' | Pick "--prompt=$n > " "--header=$n = $($r.Cmd)"
+    switch -regex ($do) {
+        '^(change|make)' { Say "now: $($r.Cmd)"; $c = Read-Host "?? what should '$n' run"; if ($c) { ShortcutSave $n $c } }
+        '^rename' { $new = Read-Host "?? new name for '$n'"; if ($new -and $new -ne $n -and (ShortcutNameOk $new)) { ShortcutDrop $n; ShortcutSave $new $r.Cmd } }
+        '^(remove|delete)' { ShortcutRemove $n }
+        '^open' { & $env:EDITOR $r.Cmd }
+    }
+}
+
+function global:shortcut {
     $sub = if ($args.Count) { $args[0] } else { 'list' }
     switch -regex ($sub) {
         '^(-h|--help|help)$' {
-            'shortcut                     list all shortcuts (type to search)'
+            'shortcut                     see them all. enter on one to change, rename or remove it'
+            'shortcut add                 make a new one, it asks you what it needs'
             'shortcut add gs git status   make gs run git status'
             'shortcut rm gs               remove one of yours'
             'shortcut edit                open your shortcuts file'
             'shortcut new mytool          make your own command (a small script) and open it'
+            'shortcut ls                  just print the list'
             return
         }
         '^(list|ls)$' {
-            Explain "a shortcut is a short word that runs a longer command. 'shortcut add' makes your own."
-            $rows = @()
-            foreach ($l in [IO.File]::ReadAllLines($f)) { if ($l -match '^\s*([^#\s=][^=\s]*)\s*=\s*(.+)$') { $rows += '{0,-12} {1,-10} {2}' -f $Matches[1], '(yours)', $Matches[2] } }
-            foreach ($l in (Get-Content (Join-Path $env:MYTERM_HOME 'shells\zsh\aliases.zsh'))) { if ($l -match "^alias ([A-Za-z0-9_.-]+)='([^']*)'") { $rows += '{0,-12} {1,-10} {2}' -f $Matches[1], '(built-in)', $Matches[2] } }
-            if (Test-Path $mybin) { Get-ChildItem $mybin -File | ForEach-Object { $rows += '{0,-12} {1,-10} {2}' -f $_.BaseName, '(command)', $_.FullName } }
-            if ($sub -eq 'list' -and (Has fzf) -and -not [Console]::IsOutputRedirected) { $rows | fzf --prompt 'shortcuts > ' --header 'type to search. esc = close' | Out-Null } else { $rows }
-            return
+            if ($sub -eq 'ls' -or -not (Has fzf) -or [Console]::IsOutputRedirected -or [Console]::IsInputRedirected) {
+                ShortcutRows | ForEach-Object { '{0,-12} {1,-14} {2}' -f $_.Name, "($($_.Kind))", $_.Cmd }; return
+            }
+            while ($true) {
+                $rows = @(ShortcutRows); $e = [char]27; $i = -1
+                $lines = @("a`t$e[34m+ add a new shortcut$e[0m", "n`t$e[34m+ make your own command (a script)$e[0m", "e`t$e[34m+ open the shortcuts file$e[0m")
+                foreach ($r in $rows) { $i++; $col = if ($r.Kind -eq 'built-in') { 90 } else { 32 }; $lines += "$i`t{0,-14} $e[$($col)m{1,-13}$e[0m {2}" -f $r.Name, $r.Kind, $r.Cmd }
+                $sel = $lines | Pick --ansi "--delimiter=`t" --with-nth=2.. '--prompt=shortcuts > ' '--header=type = search   enter = change   esc = close'
+                if (-not $sel) { return }
+                switch (($sel -split "`t")[0]) {
+                    'a' { shortcut add }
+                    'n' { shortcut new }
+                    'e' { shortcut edit }
+                    default { ShortcutChange $rows[[int]$_] }
+                }
+            }
         }
         '^add$' {
             $n = $args[1]; $c = ($args | Select-Object -Skip 2) -join ' '
-            if ($n -notmatch '^[A-Za-z0-9_.-]+$' -or -not $c) { Warn 'use it like: shortcut add gs git status'; return }
-            $lines = @([IO.File]::ReadAllLines($f))
-            if ($lines -match "^\s*$([regex]::Escape($n))\s*=") {
-                if (-not (Ask "you already have '$n'. replace it?")) { return }
-                $lines = $lines | Where-Object { $_ -notmatch "^\s*$([regex]::Escape($n))\s*=" }
-            } elseif (Get-Command $n -ErrorAction SilentlyContinue) {
-                if (-not (Ask "'$n' is already a command. use your shortcut instead of it?" 'n')) { return }
-            }
-            WriteUtf8 $f ((@($lines) + "$n = $c") -join "`n")
-            LoadShortcuts; Ok "'$n' now runs: $c"; return
+            if (-not $n -or -not $c) {
+                if ([Console]::IsInputRedirected) { Warn 'use it like: shortcut add gs git status'; return }
+                Explain 'a shortcut is a short word that runs a longer command. example: gs runs git status. empty = stop.'
+                if (-not $n) { $n = Read-Host '?? short name (like gs)'; if (-not $n) { return } }
+                if (-not (ShortcutNameOk $n)) { return }
+                $c = Read-Host "?? what should '$n' run (like git status)"; if (-not $c) { return }
+            } elseif (-not (ShortcutNameOk $n)) { return }
+            ShortcutSave $n $c; Say "type $n to use it."; return
         }
-        '^(rm|remove|del)$' {
-            $n = $args[1]; $lines = @([IO.File]::ReadAllLines($f))
-            if (-not ($lines -match "^\s*$([regex]::Escape("$n"))\s*=")) { Warn "you don't have a shortcut called '$n'. see: shortcut"; return }
-            WriteUtf8 $f (($lines | Where-Object { $_ -notmatch "^\s*$([regex]::Escape($n))\s*=" }) -join "`n")
-            Remove-Item "Function:\$n" -Force -ErrorAction SilentlyContinue; Ok "removed '$n'."; return
-        }
-        '^(edit|-e)$' { & $env:EDITOR $f; LoadShortcuts; return }
+        '^(rm|remove|del)$' { ShortcutRemove "$($args[1])"; return }
+        '^(edit|-e)$' { & $env:EDITOR (ShortcutFile); LoadShortcuts; return }
         '^(new|script)$' {
-            $n = $args[1]; if ($n -notmatch '^[A-Za-z0-9_.-]+$') { Warn 'use it like: shortcut new mytool'; return }
+            $n = $args[1]; if (-not $n -and -not [Console]::IsInputRedirected) { $n = Read-Host '?? name of your command'; if (-not $n) { return } }
+            if ($n -notmatch '^[A-Za-z0-9_.-]+$') { Warn 'use it like: shortcut new mytool'; return }
+            $mybin = Join-Path $env:MYTERM_STATE 'bin'
             New-Item -ItemType Directory -Force -Path $mybin | Out-Null
             $p = Join-Path $mybin "$n.ps1"
             if (-not (Test-Path $p)) {
@@ -1138,54 +1204,84 @@ function global:vim { v @args }
 # ===========================================================================
 # myterm: menu, help, update, doctor, uninstall
 # ===========================================================================
-function global:myterm {
-    $menu = [ordered]@{
-        'start    learn - easy guides (npm, git, docker, hosting...)' = { learn }
-        'start    run - what can I run in this folder?' = { run }
-        'start    langs - which languages is this project in?' = { langs }
-        'start    shortcuts - see them all, add your own' = { shortcut }
-        'start    my level: beginner / pro / advanced' = { myterm level }
-        'style    colors - pick a color theme' = { theme }
-        'style    font - install a nerd font' = { font }
-        'style    prompt - arrow, frame, pill shape' = { style }
-        'style    ascii art on the dashboard' = { art }
-        'style    delete ascii art' = { art -rm }
-        'style    your name on the dashboard' = { $n = Read-Host 'your name'; if ($n) { myname $n } }
-        'style    dashboard on startup: off' = { welcome off }
-        'style    dashboard on startup: on' = { welcome on }
-        'style    reset colors and prompt' = { theme reset; style reset }
-        'install  tools - pick from 100+ (git, node, docker, caddy...)' = { tools }
-        'install  update windows apps (winget)' = { upgrade }
-        'install  update myterm itself' = { myterm update }
-        'install  check what is installed' = { myterm doctor }
-        'files    browse files with preview' = { files }
-        'files    search text inside files' = { $t = Read-Host 'text to find'; if ($t) { search $t } }
-        'files    backup - save folders with a tag' = { backup }
-        'files    backups - restore one' = { backup restore }
-        'files    delete many files/folders (recycle bin)' = { delete }
-        'files    find big files' = { bigfiles }
-        'files    biggest things in this folder' = { disk }
-        'files    quick notes - show' = { note }
-        'files    quick notes - add' = { $t = Read-Host 'note'; if ($t) { note $t } }
-        'network  my ip addresses' = { myip }
-        'network  share this folder' = { share }
-        'system   stop running programs' = { killapp }
-        'system   clean temp files' = { cleanup }
-        'system   git good defaults' = { gitsetup }
-        'help     all commands' = { myterm help }
-        'help     keyboard shortcuts' = { myterm keys }
-        'help     uninstall myterm' = { myterm uninstall }
+# the rows live in config/menu.txt, zsh and fish use the same file
+function script:MenuRows($tab) {
+    foreach ($l in [IO.File]::ReadAllLines((Join-Path $env:MYTERM_HOME 'config\menu.txt'))) {
+        $p = $l -split '\|'
+        if ($l -match '^#' -or $p.Count -lt 6 -or $p[1] -notin 'all', 'windows') { continue }
+        if ($(if ($tab -eq 'all') { $p[0] -eq 'home' } else { $p[0] -ne $tab })) { continue }
+        [pscustomobject]@{ Tab = $p[0]; Name = $p[2]; Info = $p[3]; Cmd = $p[4]; After = $p[5] }
     }
-    switch ($args[0]) {
-        { $_ -in $null, 'menu' } {
-            $keys = @($menu.Keys)
-            if (Test-Path (Join-Path $env:MYTERM_STATE 'update-available')) { $menu['install  >> update available - get it now'] = { myterm update }; $keys = @('install  >> update available - get it now') + $keys }
-            $k = $keys | Pick --prompt='myterm > ' --header='type to search   enter = open   esc = close'
-            if ($k) { & $menu[$k] }
+}
+# sets $MenuOk to false when you stopped halfway. (no pipes here: an editor needs the real screen)
+function script:MenuRun($cmd) {
+    $script:MenuOk = $true; $rest = @()
+    if ($cmd -match '^ASK:([^:]+):(.+)$') {
+        $run = $Matches[2]; $rest = @(Read-Host "?? $($Matches[1])")
+        if (-not $rest[0]) { $script:MenuOk = $false; return }
+    } elseif ($cmd -match '^PICKFILE:(.+)$') {
+        $run = $Matches[1]; $rest = @(Get-ChildItem -File -Name | Pick "--prompt=$run > ")
+        if (-not $rest[0]) { $script:MenuOk = $false; return }
+    } elseif ($cmd -eq 'RESET') {
+        if (-not (Ask 'reset colors and prompt to default?' 'y' -Risky)) { $script:MenuOk = $false; return }
+        theme reset; style reset; return
+    } else {
+        $w = @($cmd -split ' '); $run = $w[0]; $rest = @($w | Select-Object -Skip 1)
+    }
+    # these print tables. powershell holds tables back a moment, so push them out before "any key"
+    if ($run -in 'bigfiles', 'disk', 'note', 'myip', 'langs') { & $run @rest | Out-Host } else { & $run @rest }
+}
+function script:Menu {
+    $tabs = 'home', 'look', 'shortcuts', 'install', 'files', 'network', 'system', 'help', 'all'
+    $tab = 'home'; $query = ''; $e = [char]27
+    if (-not (Has fzf)) { Warn 'the menu needs fzf. install it: winget install junegunn.fzf'; myterm help; return }
+    $info = Join-Path $env:MYTERM_STATE 'cache\menu'
+    New-Item -ItemType Directory -Force -Path $info | Out-Null
+    while ($true) {
+        $wide = Cols; $at = [array]::IndexOf($tabs, $tab)
+        # the tabs on top. not enough room for all of them? show only the open one
+        $head = if ($wide -lt 86) { "$e[34m< $e[7m $tab $e[0m$e[34m >$e[0m  $e[90m$($at + 1) of $($tabs.Count)$e[0m" }
+        else { -join ($tabs | ForEach-Object { if ($_ -eq $tab) { "$e[34m$e[7m $_ $e[0m" } else { "$e[90m $_ $e[0m" } }) }
+        if (Test-Path (Join-Path $env:MYTERM_STATE 'update-available')) { $head += "`n$e[33mnew version is out: install > update myterm$e[0m" }
+        $head += if ($wide -lt 100) { "`n$e[90mleft/right = more   esc = close$e[0m" } else { "`n$e[90mleft/right = tabs   type = search   ctrl+f = search in all   enter = open   esc = close$e[0m" }
+        $rows = @(MenuRows $tab); $i = -1
+        $lines = foreach ($r in $rows) {
+            $i++; $line = ''; $text = ''
+            foreach ($w in ($r.Info -split ' ')) { if ($line -and ($line.Length + $w.Length + 1) -gt ($wide - 8)) { $text += "$line`r`n"; $line = $w } else { $line = "$line $w".Trim() } }
+            $cmd = ($r.Cmd -replace '^(ASK:[^:]*|PICKFILE):', '') -replace '^RESET$', 'theme reset'
+            WriteUtf8 (Join-Path $info "row$i.txt") "$text$line`r`n$e[90mor just type: $e[0m$e[32m$cmd$e[0m"
+            if ($tab -eq 'all') { "$i`t{0,-10}{1}" -f $r.Tab, $r.Name } else { "$i`t$($r.Name)" }
         }
+        $pos = 'down:4:wrap:border-top'; if ($Host.UI.RawUI.WindowSize.Height -lt 13) { $pos += ':hidden' }
+        $env:MYTERM_MENU_INFO = $info
+        $out = @($lines | Pick --ansi "--delimiter=`t" --with-nth=2.. --print-query "--query=$query" '--expect=left,right,tab,btab,ctrl-f' `
+            '--prompt=myterm > ' "--header=$head" '--preview=type "%MYTERM_MENU_INFO%\row{n}.txt"' "--preview-window=$pos")
+        # 0 = picked, 1 = nothing matched. anything else is esc
+        if ($LASTEXITCODE -gt 1) { return }
+        $query = "$($out[0])"; $key = "$($out[1])"
+        if ($key -in 'right', 'tab') { $tab = $tabs[($at + 1) % $tabs.Count]; continue }
+        if ($key -in 'left', 'btab') { $tab = $tabs[($at - 1 + $tabs.Count) % $tabs.Count]; continue }
+        if ($key -eq 'ctrl-f') { $tab = 'all'; continue }
+        # nothing found in this tab? look in all of them
+        if (-not $out[2]) { if ($tab -eq 'all') { $query = '' }; $tab = 'all'; continue }
+        $query = ''; $r = $rows[[int](($out[2] -split "`t")[0])]
+        MenuRun $r.Cmd
+        if (-not $script:MenuOk) { continue }
+        if (-not (Test-Path (Join-Path $env:MYTERM_HOME 'config\menu.txt'))) { return }   # uninstalled
+        if ($r.After -eq 'wait') {
+            Write-Host "`nany key = back to the menu   q = close " -ForegroundColor DarkGray -NoNewline
+            $k = [Console]::ReadKey($true); Write-Host ''
+            if ($k.KeyChar -eq 'q') { return }
+        }
+    }
+}
+
+function global:myterm {
+    switch ($args[0]) {
+        { $_ -in $null, 'menu' } { Menu }
         { $_ -in 'help', '-h', '--help' } {
-            Write-Host "`n  myterm on windows - the menu: type 'myterm' or press alt+m`n"
-            $menu.Keys | ForEach-Object { "  $_" }
+            "`n  myterm on windows - the menu: type 'myterm' or press alt+m`n"
+            foreach ($r in (MenuRows 'all')) { '  {0,-26} {1}' -f (($r.Cmd -replace '^(ASK:[^:]*|PICKFILE):', '') -replace '^RESET$', 'theme reset'), $r.Name }
             "`n  shortcuts: q c h .. ... mkcd fcd fvim cpg mvg bring xport touch which  ls la lt cat  g ga gc gp gl gs gd  v py"
             "  full guide: $env:MYTERM_HOME\docs\COMMANDS.md`n"
         }
@@ -1214,7 +1310,7 @@ function global:myterm {
             if ($lv -eq 'advanced') { Say "it'll stay quiet now. risky things (deleting, running scripts) still ask." }
         }
         'keys' {
-            "`n  alt+m       open the myterm menu`n  ctrl+r      search history`n  ctrl+t      pick a file (needs PSFzf, optional)`n  right arrow accept the grey suggestion`n  tab         complete, with a menu`n  ctrl+l      clear screen`n  in menus: type = search, tab = mark, enter = choose, esc = cancel`n"
+            "`n  alt+m       open the myterm menu`n  down        list the files and folders here. arrows move, enter picks`n  up          older commands`n  folder name type it and press enter to go in, no cd needed`n  ctrl+r      search history`n  ctrl+t      pick a file (needs PSFzf, optional)`n  right arrow accept the grey suggestion`n  tab         complete, with a menu`n  ctrl+l      clear screen`n  in menus: type = search, tab = mark, enter = choose, esc = cancel`n"
         }
         'update' {
             git -C $env:MYTERM_HOME fetch -q 2>$null

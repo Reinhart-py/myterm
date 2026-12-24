@@ -99,6 +99,10 @@ if command -q fzf
         # older fzf (debian 12, raspberry pi os)
         source /usr/share/doc/fzf/examples/key-bindings.fish; and fzf_key_bindings
     end
+    # phones: use the full screen, so the keyboard can't mess it up
+    if test -d /data/data/com.termux
+        set -gx FZF_CTRL_T_OPTS --no-height; set -gx FZF_CTRL_R_OPTS --no-height; set -gx FZF_ALT_C_OPTS --no-height
+    end
     set -gx FZF_DEFAULT_OPTS "--layout=reverse --border=rounded --info=inline --color=fg:7,hl:4,fg+:15,bg+:8,hl+:4,prompt:4,pointer:4,marker:2,border:8"
 end
 
@@ -107,18 +111,30 @@ source $MYTERM_HOME/shells/fish/aliases.fish
 # your own shortcuts and commands (shortcut add / shortcut new)
 fish_add_path -gP $MYTERM_STATE/bin
 function _myterm_shortcuts
-    test -r $MYTERM_STATE/shortcuts; or return 0
-    for line in (string match -rv '^\s*(#|$)' < $MYTERM_STATE/shortcuts)
+    set -l now; test -r $MYTERM_STATE/shortcuts; and set now (string match -rv '^\s*(#|$)' < $MYTERM_STATE/shortcuts)
+    test "$now" = "$_myterm_sc_was"; and return 0
+    # forget yours first, so removed ones are gone and the built-in ones come back
+    if set -q _myterm_mine[1]
+        functions -e $_myterm_mine
+        source $MYTERM_HOME/shells/fish/aliases.fish
+    end
+    set -g _myterm_sc_was $now; set -g _myterm_mine
+    for line in $now
         set -l kv (string split -m1 '=' -- $line)
         set -l n (string trim -- $kv[1]); set -l c (string trim -- $kv[2])
-        test -n "$n" -a -n "$c"; and alias $n $c
+        test -n "$n" -a -n "$c"; and alias $n $c; and set -a _myterm_mine $n
     end
 end
 _myterm_shortcuts
+# after you change shortcuts, load them in this tab too
 function shortcut
     command shortcut $argv; set -l r $status
     _myterm_shortcuts
-    contains -- "$argv[1]" rm remove del; and functions -e $argv[2] 2>/dev/null
+    return $r
+end
+function myterm
+    command myterm $argv; set -l r $status
+    _myterm_shortcuts
     return $r
 end
 

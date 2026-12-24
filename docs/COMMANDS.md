@@ -44,7 +44,7 @@ in ~/.config/myterm/learn/ (same format: line 1 is "# topic - what it is").
 myterm - the main command. start here if you forget anything.
 
 usage:
-  myterm             open the menu (or press alt+m anywhere)
+  myterm             open the menu (or press alt+m anywhere). left/right = tabs, type = search
   myterm help        list every command, grouped, with one line each
   myterm update      pull the latest version and rebuild your prompt
   myterm doctor      check what's installed and what's missing
@@ -83,12 +83,14 @@ it always shows the real command before running it, so you learn as you go.
 shortcut - see every shortcut, and make your own
 
 usage:
-  shortcut                       list all shortcuts (type to search)
+  shortcut                       see them all. enter on one to change, rename or remove it
+  shortcut add                   make a new one, it asks you what it needs
   shortcut add gs git status     make 'gs' run 'git status'
   shortcut add serve "python -m http.server 8000"
   shortcut rm gs                 remove one of yours
   shortcut edit                  open your shortcuts file
   shortcut new mytool            make your own command (a small script) and open it
+  shortcut ls                    just print the list
 
 yours live in ~/.config/myterm/shortcuts (one per line: name = command)
 and ~/.config/myterm/bin (your own commands). they work in zsh, fish,

@@ -1,0 +1,62 @@
+# the myterm menu, used by every shell. one row per line:
+#   tab|where|name|what it does|command|after
+# where: all, unix (not windows), windows, android
+# after: wait = show the result until you press a key.  back = go straight back to the menu
+# commands can start with ASK:question:  (asks first) or PICKFILE:  (pick a file first)
+home|all|learn|Easy guides in plain words: terminal, git, npm, python, docker, hosting and more.|learn|back
+home|all|run this project|Looks at this folder and shows what it can start: npm, python, make and more.|run|wait
+home|all|languages in this project|Which languages the code here uses, and how much of each.|langs|wait
+home|all|add a shortcut|Make a short word that runs a long command. It asks you two things and it is done.|shortcut add|wait
+home|all|browse files|Look through the files here with a preview.|files|back
+home|all|pick a color theme|360+ themes with live preview. Every command follows your colors.|theme|back
+home|all|install tools|Pick from 100+ tools: git, node, docker, caddy, neovim and more.|tools|wait
+home|all|my level|beginner explains and asks more. pro is short. advanced is quiet.|myterm level|back
+look|all|color theme|360+ themes with live preview.|theme|back
+look|all|font|Pick a nerd font, so the icons in the prompt show up.|font|wait
+look|all|prompt shape|Change the arrow, the frame lines and the rounded ends.|style|back
+look|all|dashboard art|Pick the art you see when a terminal opens. Your own files work too.|art|back
+look|all|delete art|Mark the art you don't want and delete it.|art -rm|wait
+look|all|bring deleted art back|Shows the built-in art again that you deleted.|art restore|wait
+look|all|your name|The name shown on the dashboard.|ASK:your name:myname|wait
+look|all|dashboard on|Show the dashboard when a terminal opens.|welcome on|wait
+look|all|dashboard off|Open the terminal without the dashboard.|welcome off|wait
+look|all|icons on or off|Seeing ? or boxes? This asks you one question and fixes it.|myterm icons|wait
+look|android|wallpaper|Put a picture behind the terminal.|wallpaper|wait
+look|all|reset the look|Colors and prompt go back to how they came.|RESET|wait
+shortcuts|all|add a shortcut|Make a short word that runs a long command. It asks you two things and it is done.|shortcut add|wait
+shortcuts|all|see and change shortcuts|Every shortcut in one list. Press enter on one of yours to change, rename or remove it.|shortcut|back
+shortcuts|all|make your own command|For more than one line. Makes a small script and opens it in your editor.|shortcut new|wait
+shortcuts|all|open the shortcuts file|All your shortcuts in one file, one per line.|shortcut edit|back
+install|all|tools|Pick from 100+ tools: git, node, docker, caddy, neovim and more.|tools|wait
+install|all|update your apps|Gets the newest version of the apps on this device.|upgrade|wait
+install|all|update myterm|Shows what's new and gets it.|myterm update|wait
+install|all|check what's installed|Shows which tools are here, which are missing and how to get them.|myterm doctor|wait
+files|all|browse files|Look through the files here with a preview.|files|back
+files|all|search inside files|Find a word in all files below this folder.|ASK:text to find:search|back
+files|all|delete files|Mark many files and folders and delete them in one go. They go to the trash first.|delete|wait
+files|all|make a backup|Save folders with a tag, so you find them again later.|backup|wait
+files|all|restore a backup|See your backups and bring one back.|backup restore|wait
+files|all|unpack an archive|zip, tar, 7z and more. It picks the right tool.|PICKFILE:extract|wait
+files|all|big files|Files bigger than 100MB.|bigfiles|wait
+files|all|what takes the space|The biggest things in this folder.|disk|wait
+files|all|read notes|Shows your quick notes.|note|wait
+files|all|add a note|Write one line down before you forget it.|ASK:note:note|wait
+network|all|my ip|Your address at home and on the internet.|myip|wait
+network|all|share this folder|Open this folder from any device on the same wifi. ctrl+c stops it.|share|wait
+network|unix|terminal in a browser|Watch this terminal from a browser. View only.|webterm|wait
+network|unix|start ssh server|Log in to this device from another one.|sshserver start|wait
+network|unix|stop ssh server|Turns the ssh server off.|sshserver stop|wait
+system|all|stop a program|Pick a running program and stop it.|killapp|wait
+system|all|clean up|Removes caches and temp files to free space.|cleanup|wait
+system|all|set up git|Your name, your email and good settings for git.|gitsetup|wait
+system|unix|live list on|zsh: show the list of files and commands while you type.|myterm live on|wait
+system|unix|live list off|zsh: no list while you type. Good for slow phones.|myterm live off|wait
+system|all|uninstall myterm|Removes myterm and puts your old files back.|myterm uninstall|wait
+phone|android|get files from the phone|Copy files from the phone storage to here.|phone in|wait
+phone|android|send files to downloads|Copy files from here to the phone's Downloads.|phone out|wait
+phone|android|copy an app|Copy the apk of an installed app here.|getapk|wait
+phone|android|android settings|Open a settings screen of your phone.|settings|back
+phone|android|faster downloads|Picks the fastest package server for you.|mirror|wait
+help|all|all commands|Every command with one line about it.|myterm help|wait
+help|all|keys|Every keyboard shortcut.|myterm keys|wait
+help|all|version|Which version you have.|myterm version|wait

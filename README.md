@@ -21,12 +21,12 @@ If you're a pro: every menu item is a normal command with flags, nothing is hidd
 ## What you get
 
 - **A clean prompt** that looks the same in zsh, fish, PowerShell and CMD ([Starship](https://starship.rs))
-- **A menu for everything** - type `myterm` or press `alt+m`
+- **A menu for everything** - type `myterm` or press `alt+m`. Left and right switch tabs, typing searches, and a line at the bottom says what each thing does
 - **Commands with plain names** - `theme`, `font`, `files`, `search`, `share`, `myip`, `cleanup`...
 - **120+ optional tools** you install only when you want them (`tools`): git, node, python, docker,
   caddy, cloudflared, supabase, mongodb, firebase, AI coding tools, Raspberry Pi extras and lots more
 - **Easy guides** (`learn`) for the stuff nobody explains: npm, git, docker, ssh, putting a site online...
-- **Your own shortcuts in one line**: `shortcut add gs git status`. `shortcut` lists every shortcut, with search
+- **Your own shortcuts in one line**: `shortcut add gs git status`. Or type `shortcut` and add, change, rename or remove them from a screen
 - **`langs`** shows which languages a folder is written in (Shell 60% · PowerShell 35%...), like github
 - **`run`** shows what you can do in any project folder (npm scripts, python, make...) and runs it
 - **Your level**: beginner, pro or advanced. Beginners get little explanations, pros and advanced users get speed
@@ -242,10 +242,12 @@ The whole list is one text file, [config/tools.txt](config/tools.txt), so adding
 
 ## Shortcuts
 
-Type `shortcut` to see all of them, with search. Making your own takes one line, and it works in zsh,
+Type `shortcut` to see all of them. The first row adds a new one, and enter on one of yours lets you change, rename or
+remove it. It's in the menu too, under the **shortcuts** tab. Making your own takes one line, and it works in zsh,
 fish, PowerShell and CMD:
 
 ```bash
+shortcut add                                    # asks you the name and the command
 shortcut add gs git status                      # now 'gs' runs 'git status'
 shortcut add serve "python -m http.server 8000"
 shortcut rm gs                                  # remove it
