@@ -17,11 +17,16 @@ case "${1:-}" in
     if is_termux; then
       want sshd openssh
       [ -f "$MYTERM_STATE/ssh-password-set" ] || { say "set a password for ssh logins:"; passwd && touch "$MYTERM_STATE/ssh-password-set"; }
-      sshd && port=8022
+      port=8022
+      # starting it twice fails, so only start it when it's not running yet
+      pgrep -x sshd >/dev/null || sshd || die "ssh didn't start. run '$(command -v sshd) -d' to see why."
     elif is_mac; then
-      sudo systemsetup -setremotelogin on && port=22
+      port=22
+      sudo systemsetup -setremotelogin on || die "ssh didn't start."
     else
-      sudo systemctl start ssh 2>/dev/null || sudo systemctl start sshd && port=22
+      port=22
+      sudo systemctl start ssh 2>/dev/null || sudo systemctl start sshd \
+        || die "ssh didn't start. is it installed? try: $(install_hint openssh-server)"
     fi
     ok "ssh is on. from another device run:"
     printf '    ssh -p %s %s@%s\n' "$port" "$(whoami)" "$(local_ip)" ;;
