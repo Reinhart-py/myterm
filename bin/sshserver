@@ -18,6 +18,9 @@ case "${1:-}" in
       want sshd openssh
       [ -f "$MYTERM_STATE/ssh-password-set" ] || { say "set a password for ssh logins:"; passwd && touch "$MYTERM_STATE/ssh-password-set"; }
       port=8022
+      # ssh won't start without host keys (they tell other devices who this one is). make them if missing
+      ls "${PREFIX:-/data/data/com.termux/files/usr}"/etc/ssh/ssh_host_*_key >/dev/null 2>&1 \
+        || { say "making the ssh keys of this device (one time only)..."; ssh-keygen -A >/dev/null || die "couldn't make the ssh keys."; }
       # starting it twice fails, so only start it when it's not running yet
       pgrep -x sshd >/dev/null || sshd || die "ssh didn't start. run '$(command -v sshd) -d' to see why."
     elif is_mac; then
