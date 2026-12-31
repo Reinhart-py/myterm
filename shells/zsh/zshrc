@@ -31,6 +31,9 @@ setopt nonomatch   # `ls *.foo` with no match passes the text through, like bash
 
 # --- keys ------------------------------------------------------------------
 bindkey -e
+# ctrl+s normally freezes the terminal until ctrl+q: you type and nothing shows. turn that off
+setopt no_flow_control
+bindkey '^S' redisplay
 autoload -Uz edit-command-line && zle -N edit-command-line
 bindkey '^X^E' edit-command-line
 bindkey '^Z' undo
@@ -66,7 +69,8 @@ _myterm_files() {
   compstate[insert]=menu
 }
 _myterm_down() {
-  if [[ -z $BUFFER ]]; then zle ${${widgets[_myterm_down_pick]:+_myterm_down_pick}:-myterm-files}
+  if (( $#_ms_items )); then _ms_move 1
+  elif [[ -z $BUFFER ]]; then zle ${${widgets[_myterm_down_pick]:+_myterm_down_pick}:-myterm-files}
   elif [[ $_myterm_down_was != *select* && $BUFFER != *$'\n'* && $HISTNO == $HISTCMD ]]; then zle menu-select
   else zle ${_myterm_down_was:-down-line-or-history}; fi
 }
@@ -83,6 +87,8 @@ _myterm_down_key() {   # runs after the plugins, because they set the arrow keys
 # android cuts the screen in half when the keyboard opens. a list taller than that half gets
 # drawn twice. so on phones the list stays short, and the big ones use their own full screen.
 if [[ -d /data/data/com.termux || -n $MYTERM_PHONE ]]; then
+  # the light list, unless you asked for no list or for the big one (myterm live off / full)
+  [[ -f "$MYTERM_STATE/no-live-list" || -f "$MYTERM_STATE/full-live-list" ]] || source "$MYTERM_HOME/shells/zsh/suggest.zsh"
   zstyle ':autocomplete:*:*' list-lines 7
   _myterm_cols=$COLUMNS
   TRAPWINCH() {
@@ -117,7 +123,9 @@ if [[ -f "$ZINIT_HOME/zinit.zsh" ]]; then
 
   # zsh-autocomplete sets up completion by itself. only do it here when the live list is off
   _myterm_comp=''
-  [[ -f "$MYTERM_STATE/no-live-list" ]] && _myterm_comp='zicompinit; zicdreplay; _myterm_down_key'
+  if [[ -f "$MYTERM_STATE/no-live-list" ]] || (( $+functions[_ms_start] )); then
+    _myterm_comp='zicompinit; zicdreplay; _myterm_down_key; (( $+functions[_ms_start] )) && _ms_start'
+  fi
   _myterm_live_keys() {
     # newer versions build their helper functions in a cache folder that zsh doesn't look in by itself
     # (https://github.com/marlonrichert/zsh-autocomplete/issues/901)
@@ -133,13 +141,16 @@ if [[ -f "$ZINIT_HOME/zinit.zsh" ]]; then
     _myterm_down_key
   }
 
+  # on phones, look for the grey suggestion right here. the normal way starts a process for every key
+  _myterm_grey() { (( $+functions[_ms_start] )) && unset ZSH_AUTOSUGGEST_USE_ASYNC; ZSH_AUTOSUGGEST_BUFFER_MAX_SIZE=80; }
+
   # nocd: stay in your folder while they load, even if you press ctrl+c halfway
   zinit wait lucid nocd depth=1 for \
     OMZL::key-bindings.zsh \
     OMZL::completion.zsh \
     OMZL::git.zsh \
     blockf atpull'zinit creinstall -q .' zsh-users/zsh-completions \
-    atload'_zsh_autosuggest_start; bindkey "^ " autosuggest-accept' zsh-users/zsh-autosuggestions \
+    atload'_myterm_grey; _zsh_autosuggest_start; bindkey "^ " autosuggest-accept' zsh-users/zsh-autosuggestions \
     atinit"$_myterm_comp" zdharma-continuum/fast-syntax-highlighting
 
   # the list of files, folders and commands under what you type. down goes into the list,

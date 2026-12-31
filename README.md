@@ -316,7 +316,7 @@ Some other things you can do:
 - **Your own shortcuts and commands:** `shortcut add` / `shortcut new` (see [Shortcuts](#shortcuts))
 - **Your own guide:** drop a `.md` file in `~/.config/myterm/learn/` and it shows up in `learn`
 - **Full prompt control:** put your own Starship config at `~/.config/myterm/starship.user.toml`
-- **Turn things off:** `welcome off`, `myterm live off` (the list under what you type in zsh, handy on a slow phone), `export MYTERM_NO_AUTOLS=1` (stops the auto file list after `cd`), `NO_COLOR=1`,
+- **Turn things off:** `welcome off`, `myterm live off` (the list under what you type in zsh), `export MYTERM_NO_AUTOLS=1` (stops the auto file list after `cd`), `NO_COLOR=1`,
   `touch ~/.config/myterm/no-update-check`
 
 ## Update and uninstall

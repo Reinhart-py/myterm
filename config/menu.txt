@@ -50,7 +50,7 @@ system|all|stop a program|Pick a running program and stop it.|killapp|wait
 system|all|clean up|Removes caches and temp files to free space.|cleanup|wait
 system|all|set up git|Your name, your email and good settings for git.|gitsetup|wait
 system|unix|live list on|zsh: show the list of files and commands while you type.|myterm live on|wait
-system|unix|live list off|zsh: no list while you type. Good for slow phones.|myterm live off|wait
+system|unix|live list off|zsh: no list while you type.|myterm live off|wait
 system|all|uninstall myterm|Removes myterm and puts your old files back.|myterm uninstall|wait
 phone|android|get files from the phone|Copy files from the phone storage to here.|phone in|wait
 phone|android|send files to downloads|Copy files from here to the phone's Downloads.|phone out|wait

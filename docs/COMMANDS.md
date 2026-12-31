@@ -52,6 +52,7 @@ usage:
   myterm keys        list the keyboard shortcuts
   myterm level       beginner, pro or advanced (how much it explains and asks)
   myterm live off    zsh: turn off the list under what you type (on brings it back)
+  myterm live full   android: use the big list instead of the light one (slower to type)
   myterm uninstall   remove everything and put your old files back
 
 every command also has its own help:  <command> --help

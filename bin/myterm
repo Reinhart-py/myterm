@@ -10,6 +10,7 @@
 #?   myterm keys        list the keyboard shortcuts
 #?   myterm level       beginner, pro or advanced (how much it explains and asks)
 #?   myterm live off    zsh: turn off the list under what you type (on brings it back)
+#?   myterm live full   android: use the big list instead of the light one (slower to type)
 #?   myterm uninstall   remove everything and put your old files back
 #?
 #? every command also has its own help:  <command> --help
@@ -276,8 +277,9 @@ case "${1:-}" in
   keys) keys ;;
   live)
     case "${2:-}" in
-      off) touch "$MYTERM_STATE/no-live-list"; ok "live list is off. open a new tab. the down key still opens the list." ;;
-      on)  rm -f "$MYTERM_STATE/no-live-list"; ok "live list is on. open a new tab." ;;
+      off)  touch "$MYTERM_STATE/no-live-list"; ok "live list is off. open a new tab. the down key still opens the list." ;;
+      on)   rm -f "$MYTERM_STATE/no-live-list" "$MYTERM_STATE/full-live-list"; ok "live list is on. open a new tab." ;;
+      full) rm -f "$MYTERM_STATE/no-live-list"; touch "$MYTERM_STATE/full-live-list"; ok "the big live list is on. open a new tab. if typing gets stuck, go back with: myterm live on" ;;
       *) if [ -f "$MYTERM_STATE/no-live-list" ]; then say "live list: off. turn it on with: myterm live on"; else say "live list: on. turn it off with: myterm live off"; fi ;;
     esac ;;
   icons)
