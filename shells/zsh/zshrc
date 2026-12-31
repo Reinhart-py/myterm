@@ -83,6 +83,28 @@ _myterm_down_key() {   # runs after the plugins, because they set the arrow keys
   bindkey '^[[B' _myterm_down; bindkey '^[OB' _myterm_down
 }
 
+# --- ssh names -------------------------------------------------------------
+# zsh suggests every name in /etc/hosts for ssh, scp and so on. ad blockers put 100,000+ names in
+# there, and then the terminal freezes for seconds as soon as you type `ssh a`. so we only give it the
+# computers you really use: the ones in ~/.ssh/config and the ones you connected to before.
+_myterm_hosts() {
+  setopt local_options extended_glob
+  local l f; local -a w
+  reply=(localhost)
+  for f in ~/.ssh/config ~/.ssh/known_hosts; do
+    [[ -r $f ]] || continue
+    for l in "${(@f)$(<$f)}"; do
+      w=(${=l}); [[ -n $w[1] && $w[1] != ('#'|'|'|@)* ]] || continue
+      if [[ $f == */config ]]; then [[ ${(L)w[1]} == host ]] && reply+=(${${w[2,-1]}:#*[*?!]*})
+      else reply+=(${${${(s:,:)w[1]}#\[}%\]*}); fi
+    done
+  done
+  reply=(${(u)reply})
+}
+zstyle -e ':completion:*' hosts _myterm_hosts
+# android has a user for every app. nobody wants to see those either
+zstyle ':completion:*' users ${USER:-$(id -un)} root
+
 # --- phones: keep the screen clean when the keyboard opens or the phone turns ---------
 # android cuts the screen in half when the keyboard opens. a list taller than that half gets
 # drawn twice. so on phones the list stays short, and the big ones use their own full screen.
